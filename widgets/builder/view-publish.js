@@ -570,10 +570,13 @@ export function mountPublish(app, params) {
   async function connect(carrier, email) {
     if (form().carrier.bound) pub.former = form().carrier;
     const { former } = pub;
-    progress('Sending a setup ticket…');
+    progress('Preparing the new link…');
     const res = await app.api.write('carrier/prepare', { key, uuid: carrier.uuid, formId: carrier.id, title: carrier.title });
     const nonce = String((res && res.nonce) || '');
     if (!FormCore.STAMP_RE.test(nonce)) throw new Error('The app did not return a setup code. Try again.');
+    if (former && former.uuid !== carrier.uuid) await turnOff(former);
+    if (pub.destroyed) return;
+    progress('Sending a setup ticket…');
     const sent = await sendSetupTicket({ base: app.base, uuid: carrier.uuid, email, formKey: key, nonce });
     if (!sent.sent) throw new Error(sent.message);
     progress('Waiting for YouTrack…');
@@ -588,12 +591,6 @@ export function mountPublish(app, params) {
     await app.api.loadStore();
     pub.created = null;
     if (pub.destroyed) return;
-    // The former page would still open and refuse people only when they send it (as after deleting a form, view-list.js).
-    if (former && former.uuid !== carrier.uuid && pub.carriers && pub.carriers.some((x) => x.uuid === former.uuid && !x.disabled)) {
-      await app.api.updateCarrier(former.formId, { disabled: true }).catch(() => {
-        pub.notes.link = notice('warning', h('p', { text: 'The former link still opens, but nobody can send it. Turn off "' + former.title + '" in Online Forms.' }));
-      });
-    }
     pub.former = null;
     try {
       // a form from a backup can be paused: whoever publishes it wants requests
@@ -621,6 +618,22 @@ export function mountPublish(app, params) {
     announce('The direct link is ready.');
     loadCarriers(true);
     loadCaptcha();
+  }
+
+  /**
+   * Turns off the online form that another one replaces. Its link ended with the request before this one, but the page would
+   * still open and refuse people only when they send it (as after deleting a form, view-list.js).
+   */
+  async function turnOff(former) {
+    const info = (pub.carriers || []).find((x) => x.uuid === former.uuid);
+    if (!info || info.disabled) return;
+    progress('Turning off the former link…');
+    try {
+      await app.api.updateCarrier(info.id, { disabled: true });
+      info.disabled = true;
+    } catch (e) {
+      pub.notes.link = notice('warning', h('p', { text: 'The former link still opens, but nobody can send it. Turn off "' + info.title + '" in Online Forms.' }));
+    }
   }
 
   async function waitForBinding() {

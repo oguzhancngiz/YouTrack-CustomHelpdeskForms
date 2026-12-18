@@ -314,9 +314,15 @@
   const phones = { Phone: { type: 'string' }, Mobile: { type: 'string' } };
   const toMobile = define([field('p', 'text', 'Mobile', 'string', { label: 'Phone number', required: true })]);
   const phoneBox = { rev: 1, boxes: ['email', 's', 'p'], more: false, own: { p: 'Phone' } };
-  eq('page: the box of another field than the one that the form saves to now', page({ spec: phones, def: toMobile, page: phoneBox, set: { Phone: '555' } }).fields, { Mobile: '555' });
+  eq('page: the box of another field than the one that the form saves to now', page({ spec: phones, def: toMobile, page: phoneBox, set: { Phone: '555' } }).fields, { Phone: '555', Mobile: '555' });
   eq('page: the custom field of the box has another name now, and the form was repaired', page({ spec: { Mobile: { type: 'string' } }, def: toMobile, page: phoneBox, set: { Mobile: '555' } }).fields, { Mobile: '555' });
-  eq('two pages: the box of the field before', page({ spec: phones, def: toMobile, page: Object.assign({}, phoneBox, { own: { p: 'Mobile' } }), other: phoneBox, set: { Phone: '555' } }).fields, { Mobile: '555' });
+  eq('two pages: the box of the field before', page({ spec: phones, def: toMobile, page: Object.assign({}, phoneBox, { own: { p: 'Mobile' } }), other: phoneBox, set: { Phone: '555' } }).fields, { Phone: '555', Mobile: '555' });
+  const toSort = { Kind: { type: 'enum[1]', values: ['A', 'B'] }, Sort: { type: 'enum[1]', values: ['A', 'B'], defaults: ['A'] } };
+  const sortPage = (own) => ({ rev: 1, boxes: ['email', 's', 'k'], more: false, own: { k: own } });
+  eq('two pages: the default value of the new field, before the update is recorded', page({ spec: toSort, def: define([field('k', 'select', 'Sort', 'enum[1]', { options: ['A', 'B'], required: true })]), page: sortPage('Kind'), other: sortPage('Sort'), set: { Sort: { name: 'A' } } }).fields, { Sort: 'A' });
+  const wasSummary = { rev: 2, def: define([field('p', 'text', 'Phone', 'string', { label: 'Name', required: true })]), history: [{ rev: 1, def: C.normalizeDefinition({ title: 'T', fields: [EMAIL, { key: 'p', label: 'Name', input: 'text', required: true, target: { kind: 'summary' } }] }).def }] };
+  eq('two pages: the box of a question was another one', page(Object.assign({ spec: phones, page: { rev: 2, boxes: ['email', 's', 'p'], more: false, own: { p: 'Phone' } }, other: { rev: 1, boxes: ['email', 'p'], more: false }, s: 'Emma', set: {} }, wasSummary)),
+    'REFUSED Fill in these fields: Name. If you do not see one of them, reload the page.');
   const kinds = { Kind: { type: 'enum[1]', values: ['A', 'B', 'C'], defaults: ['C'] }, Label: carry('k', 'enum[1]', 'Kind*', { values: ['A', 'B'] }) };
   const asLabel = { rev: 1, boxes: ['email', 's', 'k'], more: false, fields: { k: { id: '5-1', name: 'x', stamp: 'labelstampkx' } } };
   const kindPage = (set) => page({ spec: kinds, def: define([field('k', 'select', 'Kind', 'enum[1]', { options: ['A', 'B'], required: true })]), page: asLabel, other: { rev: 1, boxes: ['email', 's', 'k'], more: false, own: { k: 'Kind' } }, set });

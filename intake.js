@@ -518,18 +518,24 @@ function boxField(issue, page, field) {
   return own || findField(issue, field.target.name);
 }
 
-/** Where a page puts its answers: stamps of label fields, '(summary)', '(description)', 'field:' and the name of another field. */
-function answerPlaces(issue, form, page) {
-  const def = core.definitionForRevision(form, page.rev);
-  if (!def) return [];
-  return def.fields.filter((f) => page.boxes.indexOf(f.key) >= 0 && f.target && f.target.kind !== 'email').map((f) => {
-    if (Object.prototype.hasOwnProperty.call(page.fields, f.key)) return page.fields[f.key].stamp;
-    const projectField = f.target.kind === 'field' ? boxField(issue, page, f) : null;
-    return projectField ? 'field:' + projectField.name : '(' + f.target.kind + ')';
-  }).concat(page.more ? '(description)' : []);
+/**
+ * Where a page puts the answer to `field`: the stamp of its label field, '(summary)', '(description)', or 'field:' and the
+ * name of another custom field. '' when it has no box for it.
+ */
+function boxPlace(issue, page, field) {
+  if (!field.target || field.target.kind === 'email' || page.boxes.indexOf(field.key) < 0) return '';
+  if (Object.prototype.hasOwnProperty.call(page.fields, field.key)) return page.fields[field.key].stamp;
+  const projectField = field.target.kind === 'field' ? boxField(issue, page, field) : null;
+  return projectField ? 'field:' + projectField.name : '(' + field.target.kind + ')';
 }
 
-/** Whether someone filled in one of the answerPlaces. A value that is the project's default does not count. */
+/** All places where a page puts answers. */
+function answerPlaces(issue, form, page) {
+  const def = core.definitionForRevision(form, page.rev);
+  return def ? def.fields.map((f) => boxPlace(issue, page, f)).concat(page.more ? '(description)' : '').filter(Boolean) : [];
+}
+
+/** Whether someone filled in one of these places. A value that is the project's default does not count. */
 function isFilled(issue, answers, place) {
   if (place === '(summary)') return !!String(issue.summary || '').trim();
   if (place === '(description)') return !!String(issue.description || '').trim();
@@ -549,6 +555,14 @@ function usedPage(issue, form, answers) {
   const two = answerPlaces(issue, form, other);
   const only = (a, b) => a.some((place) => b.indexOf(place) < 0 && isFilled(issue, answers, place));
   return only(two, one) && !only(one, two) ? other : page;
+}
+
+/** Whether page `a` was made after page `b`. "Saved to" can change without a new version: then only the later one has that field. */
+function isLater(form, a, b) {
+  const def = core.definitionForRevision(form, a.rev);
+  const isPresent = (page) => !!def && def.fields.every((f) => !Object.prototype.hasOwnProperty.call(page.own, f.key) ||
+    (!!f.target && page.own[f.key] === f.target.name));
+  return a.rev > b.rev || (a.rev === b.rev && isPresent(a) && !isPresent(b));
 }
 
 /** Whether a choice in the list of a checkbox is a tick: true, false, or null when its words are unknown. In both languages:
@@ -638,7 +652,8 @@ function intakePage(issue, form, answers, retry) {
       if (!box) return;
       if (box.value !== undefined) data[field.key] = box.value;
       sources[field.key] = projectField;
-      // the answer is in the box of another field than the one the form saves it to now: without a type, it is written there
+      // The answer is in the box of another field than the one the form saves it to now: without a type, it is written there.
+      // The other field keeps its copy: the project may require a value there, and the rule cannot see that.
       if (projectField.name.toLowerCase() === field.target.name.toLowerCase()) types[field.key] = box.type;
       boxes.push(field);
     }
@@ -667,22 +682,22 @@ function intakePage(issue, form, answers, retry) {
   const wrong = errors.filter((e) => !isMissing(e) && unknown.indexOf(e) < 0 && (e.code !== 'option' || !isDefault(core.fieldByKey(shown, e.key))));
   if (missing.length || wrong.length) {
     const problem = retry ? retry.problem : [missing.length ? 'required' : 'invalid', problemText(shown, missing, wrong)];
-    // an update is under way, or its last step got lost: YouTrack may show the newer page already
+    // an update is under way, or its last step got lost: YouTrack may show the later page already
     const { other } = form.carrier;
-    if (!retry && other && other.rev > page.rev) {
+    if (!retry && other && isLater(form, other, page)) {
       Object.keys(answers).forEach((stamp) => { answers[stamp].asked = false; });
       return intakePage(issue, form, answers, { page: other, problem: problem });
     }
-    // a page that was open before the last update does not have a question, or its box, that is new since then
+    // A page that was open before the last update does not have a question, or its box, that is new since then. Or the
+    // answer stands in the box that it had there, which belongs to another question now.
     const before = !retry && other && other !== page ? core.definitionForRevision(form, other.rev) : null;
-    const isNew = !!before && missing.some((f) => other.boxes.indexOf(f.key) < 0 &&
-      (page.boxes.indexOf(f.key) >= 0 || !core.fieldByKey(before, f.key)));
+    const isNew = !!before && missing.some((f) => {
+      const old = core.fieldByKey(before, f.key);
+      const place = old ? boxPlace(issue, other, old) : '';
+      return !old || (place !== boxPlace(issue, page, f) && (!place || isFilled(issue, answers, place)));
+    });
     return refuse(form, problem[0], problem[1] + (isNew ? ' ' + core.t(def.locale, 'srvReload') : ''));
   }
-  Object.keys(values).filter((key) => sources[key] && !types[key]).forEach((key) => attempt(() => {
-    if (Array.isArray(values[key])) issue.fields[sources[key].name].clear();
-    else issue.fields[sources[key].name] = null;
-  }));
   // a custom field gets those of several choices that the form offers, the others go to the description
   const unknownLines = unknown.map((e) => {
     const field = core.fieldByKey(def, e.key);

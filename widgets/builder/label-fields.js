@@ -101,10 +101,13 @@ function usedFields(store, except) {
   return used;
 }
 
+/** Whether the app made this custom field. A field of the customer may have a similar name ("Size (DHL form label)"). */
+const isLabelField = (pf) => FormCore.LABEL_NAME_RE.test(pf.name) && !pf.isPublic && !!pf.hidden;
+
 /** The fields that an admin can save answers to: all but the label fields. Null while they load. */
 export function savingFields(store, fields) {
   const used = usedFields(store);
-  return fields && fields.filter((pf) => !(FormCore.LABEL_NAME_RE.test(pf.name) && !pf.isPublic && pf.hidden) && !used.has(pf.id));
+  return fields && fields.filter((pf) => !isLabelField(pf) && !used.has(pf.id));
 }
 
 /**
@@ -120,8 +123,7 @@ export function labelPlan(store, form, fields) {
   const elsewhere = usedFields(store, form.key);
   const before = Object.assign({}, form.carrier.other && form.carrier.other.fields, form.carrier.page && form.carrier.page.fields);
   // YouTrack's page shows a field with a condition only next to the field that the condition is about
-  // and a field of the customer may have a similar name ("Size (DHL form label)"): those of the app are private and hidden
-  const free = new Set(fields.filter((pf) => (everywhere.has(pf.id) || (FormCore.LABEL_NAME_RE.test(pf.name) && !pf.isPublic && pf.hidden)) && !pf.condition));
+  const free = new Set(fields.filter((pf) => (everywhere.has(pf.id) || isLabelField(pf)) && !pf.condition));
   const plan = form.def.fields.filter((f) => !f.target || f.target.kind !== 'email').map((field) => {
     const own = ownBox(field, fields);
     // the page has no box for a field that older versions on websites leave empty (boxProblem)
@@ -151,7 +153,7 @@ export function labelPlan(store, form, fields) {
 /** How many requests the label fields of `plan` need (createLabelField, changeLabelField, ownGroup). YouTrack may ask about each. */
 export function requestCount(plan, fields) {
   const open = plan.filter((item) => item.create || item.change);
-  const group = open.some((item) => item.create || !item.pf.hidden) && !fields.some((pf) => pf.hidden && FormCore.LABEL_NAME_RE.test(pf.name));
+  const group = open.some((item) => item.create || !item.pf.hidden) && !fields.some(isLabelField);
   return open.reduce((sum, item) => sum + (item.create ? (item.spec.values.length ? 3 : 2) : differences(item).length), group ? 1 : 0);
 }
 
@@ -228,8 +230,8 @@ function hiddenFieldsError() {
  * fields there. It is the one of the label fields that are there, or one with this name, or a new one.
  */
 async function ownGroup(api, fields) {
-  const used = fields.filter((pf) => FormCore.LABEL_NAME_RE.test(pf.name)).map((pf) => pf.hidden).find(Boolean);
-  if (used) return { id: used };
+  const used = fields.find(isLabelField);
+  if (used) return { id: used.hidden };
   const name = api.project.key + ' form labels (keep empty)';
   const known = (await api.groups()).find((group) => group.name === name && !group.users);
   return { id: known ? known.id : await api.createGroup(name) };
@@ -242,14 +244,15 @@ async function createLabelField(api, item, all, taken, group) {
   if (all.some((f) => names.indexOf(f.name) >= 0 && f.projects.indexOf(api.project.id) >= 0 && !taken.inProject.has(f.name.toLowerCase()))) throw hiddenFieldsError();
   const leftover = all.find((f) => !f.projects.length && f.type === spec.type && f.title === spec.title && names.indexOf(f.name) >= 0);
   if (leftover) all.splice(all.indexOf(leftover), 1); // not for a second question with the same label
-  const protoId = leftover ? leftover.id : await withFreeName(names, taken.names, (name) => api.createField(name, spec.title, spec.type));
+  const proto = leftover || await withFreeName(names, taken.names, async (name) => ({ name, id: await api.createField(name, spec.title, spec.type) }));
   if (!spareSets.has(api)) spareSets.set(api, new Map());
   const spare = spareSets.get(api);
   const list = JSON.stringify(spec.values);
-  const bundleId = !spec.values.length ? '' : spare.get(list) || await withFreeName(names, new Set(), (name) => api.createValues(name, spec.values));
+  // the set gets the name of the field: YouTrack has just said that it is free
+  const bundleId = !spec.values.length ? '' : spare.get(list) || await withFreeName([proto.name].concat(names), new Set(), (name) => api.createValues(name, spec.values));
   spare.delete(list);
   try {
-    return await api.attachField({ protoId, entity: ENTITIES[spec.type], bundleId, empty: emptyText(spec), group });
+    return await api.attachField({ protoId: proto.id, entity: ENTITIES[spec.type], bundleId, empty: emptyText(spec), group });
   } catch (e) {
     if (bundleId && e.declined) spare.set(list, bundleId);
     throw e;

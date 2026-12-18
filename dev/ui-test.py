@@ -184,6 +184,15 @@ def publish(t):
     p.until("/The link shows the new version/.test(document.querySelector('.hf-messages').innerText)")
     fields = t.store()['forms']['contact-us']['carrier']['page']['fields']
     t.eq('new words get another field', fields['subject']['name'], 'What is it about? (HELP form label)')
+    before = t.store()['forms']['contact-us']['carrier']['uuid']
+    p.click('css:#hf-go-share', 0.5)
+    p.click('Advanced', 0.4)
+    p.click('css:#hf-carrier-create', 0.4)
+    p.answer(0.2)
+    p.until("/The link is ready/.test(document.getElementById('hf-part-link').innerText)", 20)
+    online = p.js("window.YTApp.register().then((host) => host.fetchYouTrack('admin/projects/0-4/plugins/helpDeskSettings/feedbackForms'))")
+    off = {f['uuid']: bool(f['disabled']) for f in online}
+    t.eq('another link turns off the one before', [off[before], off[t.store()['forms']['contact-us']['carrier']['uuid']]], [True, False])
 
 
 def forms(t):

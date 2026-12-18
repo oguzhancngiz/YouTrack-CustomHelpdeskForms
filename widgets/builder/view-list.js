@@ -335,7 +335,7 @@ export function mountList(app) {
     }
     if (!published && form.carrier.formId) {
       kind = 'warning';
-      text = '"' + title + '" was deleted. Its setup was never finished: turn off or delete the online form "' + form.carrier.title + '" in Online Forms.';
+      text = '"' + title + '" was deleted. Its setup was never finished, so the online form "' + form.carrier.title + '" is still on. Turn it off in Online Forms if you do not need it.';
     }
     showMessage(notice(kind, h('p', { text })));
     render();

@@ -105,12 +105,14 @@ Store (`hfStore`) = `{ v, rev, forms: { [formKey]: Form }, pending: { [formKey]:
 `Form.carrier = { uuid, formId, title, stamp, bound, boundAt, setupIssue, page, other }` (all normalized by form-core).
 `page = { rev, boxes: [field key], more, fields: { [field key]: { id, name, stamp } }, own: { [field key]: name } }` or null:
 what YouTrack's page shows now. `fields` are the label fields, `own` names the custom field whose box a field has instead
-("Saved to" may be another one by now). Requests from that page are checked against version `rev`, so a page that could not
-be updated keeps working. When the project no longer has a field with the name in `own`, it was renamed, and the rule takes
-the present "Saved to" (`boxField`).
+("Saved to" may be another one by now: the answer is saved there, and the former field keeps its copy, because the rule cannot
+see whether the project requires a value in it). Requests from that page are checked against version `rev`, so a page that
+could not be updated keeps working. When the project no longer has a field with the name in `own`, it was renamed, and the rule
+takes the present "Saved to" (`boxField`).
 `other` is the page that an update is about to show, and afterwards the one before it: the rule takes the one whose boxes
-hold the answers (`usedPage`), and tries a newer `other` before it refuses a request, so a request gets through at every
-moment of an update and from pages that were opened earlier. `last` has the last version of every deleted form: a form with
+hold the answers (`usedPage`), and tries a later `other` (`isLater`) before it refuses a request. So a request gets through at
+every moment of an update and from pages that were opened earlier, unless the new version requires an answer that the earlier
+page did not ask for: then the message says to reload the page. `last` has the last version of every deleted form: a form with
 the same key, new or from a backup, goes on counting, so that old website code does not fit by accident.
 
 ## Label fields
