@@ -28,7 +28,7 @@ pictures have no real project and no real address; it is the same code that YouT
 
 | File | Caption |
 | --- | --- |
-| demo.gif | From a new form to a ticket, step by step. |
+| demo.gif | All features in 12 steps: from a new form to a ticket, your own website, CAPTCHA and backup. |
 | screenshot-1-editor.png | Build the form in the settings of your helpdesk project. The preview changes with every edit. |
 | screenshot-2-saved-to.png | Every field has your own label. "Saved to" decides where the answer goes: here the full name becomes the ticket summary. |
 | screenshot-3-publish.png | Publish the form and choose what the direct link shows: only your labels, or YouTrack's names, too. |
@@ -36,6 +36,7 @@ pictures have no real project and no real address; it is the same code that YouT
 | screenshot-5-ticket.png | The result is an ordinary ticket with every answer where you want it. |
 | screenshot-6-forms.png | All forms of the project: a draft, a paused form and a published one with its link. |
 | screenshot-7-website.png | The same form on your own website. |
+| screenshot-8-languages.png | A form can speak English, German or Turkish, or adapt to the language of YouTrack and of the browser. |
 | extra/dark-theme.png | The dark theme, for the README. Marketplace pictures should show the default theme. |
 
 ## Before you publish
@@ -50,6 +51,7 @@ Done:
 - [x] The license is Apache License 2.0; `LICENSE`, `NOTICE` and `THIRD-PARTY-NOTICES.txt` are in the ZIP.
 - [x] Icons: `icon.svg` and `icon-dark.svg` are 40 × 40 px.
 - [x] The ZIP has no development files (`build.py` checks it).
+- [x] Security review of the rule, the backend, the form for websites and the builder (1.6.0), with attacks on a real YouTrack; see "Security" in [CONTRACT.md](../../CONTRACT.md).
 - [x] `url` in `manifest.json` is the address of the public repository, which an open-source license needs.
 
 Needs the vendor:

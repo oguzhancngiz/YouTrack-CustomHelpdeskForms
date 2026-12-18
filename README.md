@@ -2,7 +2,7 @@
 
 Helpdesk forms with your own labels for [YouTrack](https://www.jetbrains.com/youtrack/). Decide what a form asks, which answers are required, and where each answer is saved in the ticket. People fill in the form through a link or on your website, without a YouTrack account.
 
-![From a new form to a ticket: edit the labels, publish the form, fill it in, see the ticket](docs/marketplace/screenshots/demo.gif)
+![All features in 12 steps: labels, where answers are saved, project fields, language, fixed values, publishing, filling in, the ticket, your own website, CAPTCHA and backup](docs/marketplace/screenshots/demo.gif)
 
 An online form in YouTrack shows YouTrack's names: "Summary", "Description" and the names of your project fields. With this app you type the labels yourself. Ask for "Full name" and save it as the ticket summary. Ask "How urgent is it?" and save the answer to Priority.
 
@@ -62,6 +62,10 @@ YouTrack asks the project admin to approve such changes. An administrator can ap
 ## Privacy
 
 Answers go from the visitor's browser straight to your YouTrack. The app has no server of its own, no telemetry and no license check. Only if you turn on CAPTCHA for a form does its page load Google reCAPTCHA. Forms are stored in extension properties of the project. The [privacy statement](docs/marketplace/privacy.md) has the details.
+
+## Security
+
+Forms are open to everyone who has the link, so the app treats every request as untrusted: it is checked again in YouTrack, answers are written as plain text, and an error refuses the request instead of letting it through. The section "Security" in [CONTRACT.md](CONTRACT.md) says what was reviewed and measured. Please report a vulnerability to the vendor email address on JetBrains Marketplace, not in a public issue.
 
 ## Limits
 

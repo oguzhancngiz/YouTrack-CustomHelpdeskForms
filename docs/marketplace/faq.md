@@ -48,6 +48,9 @@ The direct link shows the new version right away. The code on your website shows
 **How is spam kept out?**
 On your website, the form has a hidden field that only programs fill in, and requests that arrive within the first seconds are refused. For both the link and your website you can turn on CAPTCHA. YouTrack needs Google reCAPTCHA keys for that.
 
+**Is it safe to open a form to everyone?**
+The app treats everything that arrives as untrusted. It checks each request in YouTrack against your form, and it writes answers into the ticket as plain text: no HTML, images, hidden links or mentions. Web addresses stay links that show their real address. Its messages never say who has an account, and forms can be read and changed only with the **Update Project** permission. As with every online form of YouTrack, somebody who builds a request by hand can also set other project fields of their own new ticket, so do not use a project field alone as proof of an approval. Treat attachments like those of any email from a stranger: the app does not scan them.
+
 **Which languages are supported?**
 You write your own texts in any language. The texts that a form adds itself, such as error messages, are in English, German or Turkish. With **YouTrack language of the viewer**, the first choice under **Language**, they adapt by themselves. On your website they have the language of the browser. On the direct link, YouTrack's own texts follow the YouTrack profile of the person, and the app's texts have the language of your YouTrack, which is also what people without an account see. When there are no texts in a language, the form uses English. The builder is in English.
 
