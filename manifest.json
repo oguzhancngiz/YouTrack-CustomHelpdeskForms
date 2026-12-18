@@ -9,6 +9,7 @@
   "vendor": {
     "name": "Codeo"
   },
+  "url": "https://github.com/oguzhancngiz/YouTrack-CustomHelpdeskForms",
   "icon": "icon.svg",
   "iconDark": "icon-dark.svg",
   "youTrackApiAllowedEndpoints": [

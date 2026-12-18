@@ -16,7 +16,7 @@ names of menus and buttons.
 | Tags | [tags.txt](tags.txt) | Helpdesk, Productivity. Not Reporting or Integration: the app has no reports and connects nothing. |
 | Getting Started | [getting-started.html](getting-started.html) | The field takes HTML. `python docs/pages.py` makes it from [getting-started.md](getting-started.md). |
 | Custom page "FAQ" | [faq.md](faq.md) | Custom pages take Markdown. |
-| Privacy Policy, custom page "Privacy" | [privacy.md](privacy.md) | Put the address of this file in the public repository, or of a page on the vendor's website, into the Privacy Policy field. |
+| Privacy Policy, custom page "Privacy" | [privacy.md](privacy.md) | Put https://github.com/oguzhancngiz/YouTrack-CustomHelpdeskForms/blob/main/docs/marketplace/privacy.md, or a page on the vendor's website, into the Privacy Policy field. |
 | Media | [screenshots/](screenshots/) | See below. The GIF goes first. |
 | Short description | [short-description.txt](short-description.txt) | Not a Marketplace field. For the vendor's website, posts and the description of the repository. |
 
@@ -50,14 +50,13 @@ Done:
 - [x] The license is Apache License 2.0; `LICENSE`, `NOTICE` and `THIRD-PARTY-NOTICES.txt` are in the ZIP.
 - [x] Icons: `icon.svg` and `icon-dark.svg` are 40 × 40 px.
 - [x] The ZIP has no development files (`build.py` checks it).
+- [x] `url` in `manifest.json` is the address of the public repository, which an open-source license needs.
 
 Needs the vendor:
 
-- [ ] **Public repository.** An open-source license needs a source code address. Publish the repository and put its address
-  into `url` in `manifest.json`, then build again. The issue tracker and the privacy policy can use the same repository.
 - [ ] **Vendor profile:** a website and an email address that work, and the declaration whether the vendor is a trader. The listing
   sends questions to that email address.
-- [ ] **License field:** Apache License 2.0, with the address of `LICENSE` in the repository.
+- [ ] **License field:** Apache License 2.0, https://github.com/oguzhancngiz/YouTrack-CustomHelpdeskForms/blob/main/LICENSE. Source code: https://github.com/oguzhancngiz/YouTrack-CustomHelpdeskForms, issue tracker: the same address with `/issues`.
 - [ ] **Price:** the listing names none. If the app is free, choose "Free".
 - [ ] **CAPTCHA with your own keys:** turn it on for one form and send a request through the link and through a website. The
   test instance has no Google reCAPTCHA keys, so this is the one advertised feature that was only tried against a simulation.
