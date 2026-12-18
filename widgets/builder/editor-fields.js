@@ -227,14 +227,14 @@ export function renderPalette(ed) {
 
 // ------------------------------------------------------------------ problems
 
-/** Buttons that solve a problem of the whole form (path 'fields') in one click; empty when there is no such way. */
+/** Buttons that solve a problem in one click; empty when there is no such way. */
 export function fixButtons(ed, err, idPrefix) {
   const add = (id, label) => button(label, {
     id: idPrefix + id, small: true, variant: 'primary', onClick: () => addItem(ed, TICKET_ITEMS.find((item) => item.id === id))
   });
-  if (err.path !== 'fields') return projectFixes(ed, err, idPrefix);
-  if (err.code === 'email') return emailFieldCount(ed) === 0 ? [add('email', 'Add an email field')] : extraEmails(ed, idPrefix);
   if (err.code === 'tooBig') return longestFields(ed, idPrefix);
+  if (err.path !== 'fields') return projectFixes(ed, err, idPrefix);
+  if (err.code === 'email') return [add('email', 'Add an email field')];
   if (err.code !== 'summary') return [];
   const optional = ed.draft.fields.find((f) => f.target && f.target.kind === 'summary' && !f.required);
   if (!optional) return [add('summary', 'Add a summary field')];
@@ -248,19 +248,6 @@ export function fixButtons(ed, err, idPrefix) {
   })];
 }
 
-/** More than one field is saved as the reporter: a button for each that saves it to the description instead. */
-function extraEmails(ed, idPrefix) {
-  return ed.draft.fields.filter((f) => isEmailTarget(f.target)).map((field) => button('Save "' + (field.label.trim() || 'Untitled field') + '" to "' + KIND_LABELS.line + '"', {
-    id: idPrefix + 'line-' + ed.draft.fields.indexOf(field), small: true,
-    onClick: () => {
-      const m = fieldMeta(ed, field);
-      applyTarget(ed, field, m, { kind: 'line' }, field.target);
-      renderFieldList(ed, m.uid + '-edit');
-      ed.changed();
-    }
-  }));
-}
-
 /** The form can hold more text than a ticket: buttons to the three fields that take the most. */
 function longestFields(ed, idPrefix) {
   const size = (f) => f.maxLength || FormCore.defaultMaxLength(f.input, f.target);
@@ -272,8 +259,8 @@ function longestFields(ed, idPrefix) {
 }
 
 /**
- * Buttons for a field that no longer fits the project (see projectErrors in model.js). What they do is worked out at
- * the click: the project's fields may have been loaded again since the button was shown.
+ * Buttons for a field that no longer fits the project (see projectErrors in model.js) or is a second email field. What they
+ * do is worked out at the click: the project's fields may have been loaded again since the button was shown.
  */
 function projectFixes(ed, err, idPrefix) {
   const index = Number((/^fields\.(\d+)\./.exec(err.path) || [])[1]);
@@ -284,9 +271,12 @@ function projectFixes(ed, err, idPrefix) {
     id: idPrefix + id + '-' + index, small: true, variant: primary ? 'primary' : 'default',
     onClick: () => {
       if (!isCurrentField(ed, field)) return;
+      const wasEmail = isEmailTarget(field.target);
       m.note = '';
       change();
-      rerenderRow(ed, field);
+      // the only email field cannot be removed or saved elsewhere, and its row says so
+      if (wasEmail !== isEmailTarget(field.target)) renderFieldList(ed);
+      else rerenderRow(ed, field);
       ed.changed();
       const active = document.activeElement;
       if (!active || active === document.body) document.getElementById(m.uid + '-edit')?.focus();
@@ -307,7 +297,7 @@ function projectFixes(ed, err, idPrefix) {
     return (lost && (ed.catalog.fields || []).find((f) => f.name === lost.newName)) || null;
   };
 
-  if (err.code === 'projectMissing' || err.code === 'slaField') {
+  if (['projectMissing', 'slaField', 'emailTwice'].indexOf(err.code) >= 0) {
     return [fix('line', 'Save to "' + KIND_LABELS.line + '"', true, () => take({ kind: 'line' }))];
   }
   if (err.code === 'projectRenamed') {

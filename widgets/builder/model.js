@@ -270,7 +270,7 @@ export function projectErrors(def, fields) {
   def.presets.fields.forEach((preset, i) => {
     const problem = targetProblem(preset.target, fields, (type) => FormCore.presetFits(type, preset.value),
       [].concat(preset.value || []), 'Fixed value for ' + (preset.target ? preset.target.name : 'a field'));
-    if (problem) errors.push({ ...problem, path: 'presets.fields.' + i });
+    if (problem) errors.push({ ...problem, path: 'presets.fields.' + i + (problem.code === 'projectValues' ? '.value' : '') });
   });
   return errors;
 }

@@ -623,6 +623,7 @@
     var emailCount = 0;
     var requiredSummary = 0;
     var textTotal = 0;
+    var longest = -1; // the field whose maximum length can be lowered the most
     var fieldTargets = Object.create(null); // custom field name (lowercase) -> who writes it
     for (var i = 0; i < rawFields.length && i < LIMITS.fields; i++) {
       var f = normalizeField(rawFields[i]);
@@ -633,6 +634,7 @@
       else if (keys[f.key] === true) issue(errors, p + '.key', 'keyDuplicate', name + ': another field already uses the key "' + f.key + '".');
       keys[f.key] = true;
       textTotal += longestValue(f);
+      if (f.maxLength && f.input !== 'email' && (longest < 0 || f.maxLength > def.fields[longest].maxLength)) longest = i;
       if (!f.label) issue(errors, p + '.label', 'label', 'Field ' + (i + 1) + ': enter a label.');
 
       if (TEXT_INPUTS.indexOf(f.input) >= 0 && f.input !== 'email') {
@@ -676,14 +678,17 @@
       }
       if (tg.kind === 'email') {
         emailCount++;
+        if (emailCount > 1) {
+          issue(errors, p + '.target', 'emailTwice', name + ': another field is already saved as the reporter\'s email address, and a ticket has only one. Save this field somewhere else.');
+        }
         if (!f.required) issue(errors, p + '.required', 'emailRequired', name + ': the email address is always required.');
       }
       if (tg.kind === 'summary' && f.required) requiredSummary++;
     }
-    if (emailCount !== 1) issue(errors, 'fields', 'email', 'The form needs exactly one email field whose value is saved as the reporter\'s email address.');
+    if (!emailCount) issue(errors, 'fields', 'email', 'The form needs an email field whose value is saved as the reporter\'s email address.');
     if (!requiredSummary) issue(errors, 'fields', 'summary', 'At least one required field must be saved to the ticket summary.');
     if (textTotal > LIMITS.textBudget) {
-      issue(errors, 'fields', 'tooBig', 'The fields of this form can hold about ' + textTotal + ' characters together, more than one ticket can take (' + LIMITS.textBudget + '). Lower the maximum length of some text fields.');
+      issue(errors, longest < 0 ? 'fields' : 'fields.' + longest + '.maxLength', 'tooBig', 'The fields of this form can hold about ' + textTotal + ' characters together, more than one ticket can take (' + LIMITS.textBudget + '). Lower the maximum length of some text fields.');
     }
 
     var att = isObject(src.attachments) ? src.attachments : {};
@@ -713,7 +718,7 @@
             : presetProblem(pt.type, preset.value);
       // a number that is written but not exactly kept, or a field that is overwritten, never broke a ticket
       var soft = isSlaField(pt) || (pt.type === 'integer' && INTEGER_RE.test(preset.value)) || (pt.type === 'float' && NUMBER_RE.test(preset.value));
-      if (problem) issue(errors, pp, 'presetValue', 'Fixed value for ' + pt.name + ': ' + problem, soft);
+      if (problem) issue(errors, isSlaField(pt) ? pp : pp + '.value', 'presetValue', 'Fixed value for ' + pt.name + ': ' + problem, soft);
       if (fieldTargets[pt.name.toLowerCase()]) {
         issue(errors, pp, 'targetDuplicate', 'Fixed value for ' + pt.name + ': ' + fieldTargets[pt.name.toLowerCase()] + ' already fills this field. Remove one of them.');
       }

@@ -21,10 +21,13 @@
 
 :root {
   --hfb-font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  /* a switch that is off: 3:1 against the page and against its white knob */
+  --hfb-switch-color: var(--ring-secondary-color);
   color-scheme: light;
 }
 
 :root[data-theme='dark'] {
+  --hfb-switch-color: var(--ring-borders-color);
   color-scheme: dark;
 }
 
@@ -508,7 +511,7 @@ ol {
   width: 28px;
   height: 16px;
   border-radius: 8px;
-  background-color: var(--ring-secondary-color);
+  background-color: var(--hfb-switch-color);
   transition: background-color var(--ring-fast-ease);
 }
 
@@ -553,8 +556,6 @@ ol {
 .hf-control-toggle {
   padding-top: 22px;
 }
-
-
 
 /* ------------------------------------------------------------------ badges, notices, loader */
 

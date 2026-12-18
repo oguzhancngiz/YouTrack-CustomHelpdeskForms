@@ -380,7 +380,7 @@
   eq('save: field is gone', brief(save(p1, define([field('x', 'text', 'Gone', 'string')]))), [400, 'fieldMissing@fields.2.target']);
   eq('save: type changed, still fits', brief(save(p1, define([field('x', 'text', 'Client', 'string')]))), [200, '']);
   eq('save: type changed, does not fit', brief(save(p1, define([field('x', 'text', 'Count', 'string')]))), [400, 'fieldType@fields.2.target']);
-  eq('save: fixed value that is gone', brief(save(p1, define([], { fields: [pre('Priority', 'enum[1]', 'Medium')] }))), [400, 'values@presets.fields.0']);
+  eq('save: fixed value that is gone', brief(save(p1, define([], { fields: [pre('Priority', 'enum[1]', 'Medium')] }))), [400, 'values@presets.fields.0.value']);
   eq('save: missing tag is only reported', brief(save(p1, tagDef('otherstamp12'))), [200, 'tagMissing@fields.2.target']);
 
   // a stored form whose project changed: link and domains can still be saved, the form itself not until it is fixed

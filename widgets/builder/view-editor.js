@@ -42,7 +42,7 @@ function applyErrors(root, errors, def) {
   root.querySelectorAll('[data-error-for]').forEach((slot) => slots.set(slot.dataset.errorFor, slot));
   const grouped = new Map();
   errors.forEach((err) => {
-    const path = nearestPath(solvedAt(err), slots);
+    const path = nearestPath(err.path, slots);
     if (!grouped.has(path)) grouped.set(path, new Set());
     grouped.get(path).add(err.code === 'requiredUnmapped' ? REQUIRED_UNMAPPED : ownMessage(def, err));
   });
@@ -52,11 +52,6 @@ function applyErrors(root, errors, def) {
       control.setAttribute('aria-invalid', 'true');
     } else control.removeAttribute('aria-invalid');
   });
-}
-
-/** The control that solves a problem. A wrong fixed value has the path of its row, whose first box is the custom field. */
-function solvedAt(err) {
-  return /^(presetValue|projectValues|values)$/.test(err.code) && /^presets\.fields\.\d+$/.test(err.path) ? err.path + '.value' : err.path;
 }
 
 function nearestPath(path, slots) {
@@ -164,14 +159,8 @@ export function mountEditor(app, params) {
     return def;
   }
 
-  /**
-   * Loads a form (or a new one) into the draft. `afterSave`: the same rows come back from a save, so they keep
-   * their element ids and open "More settings"; renderAll can then give keyboard focus back (keepFocus).
-   */
-  function load(form, afterSave = false) {
-    const oldFields = afterSave && ed.draft ? ed.draft.fields : [];
-    const oldPresets = afterSave && ed.draft ? ed.draft.presets.fields : [];
-    const oldMeta = ed.meta;
+  /** Loads a form (or a new one) into the draft. */
+  function load(form) {
     ed.form = form || null;
     ed.key = form ? form.key : '';
     ed.published = !!form;
@@ -179,32 +168,25 @@ export function mountEditor(app, params) {
     ed.meta = new WeakMap();
     ed.removed = null;
     ed.draft = draftFromDef(form ? form.def : firstDefinition());
-    ed.draft.fields.forEach((field, index) => {
+    ed.draft.fields.forEach((field) => {
       if (field.target && field.target.kind === 'email') field.required = true;
-      const m = fieldMeta(ed, field);
-      const prev = oldFields[index] && oldMeta.get(oldFields[index]);
-      if (prev) {
-        m.uid = prev.uid;
-        m.open = prev.open;
-        m.expanded = prev.expanded;
-      }
-      m.autoKey = !ed.published;
-    });
-    ed.draft.presets.fields.forEach((preset, index) => {
-      const prev = oldPresets[index] && oldMeta.get(oldPresets[index]);
-      if (prev) ed.meta.set(preset, { uid: prev.uid });
+      fieldMeta(ed, field).autoKey = !ed.published;
     });
     ed.baseline = JSON.stringify(FormCore.normalizeDefinition(ed.draft).def);
     ed.dirty = false;
   }
 
-  /** The admin went on editing while YouTrack saved `sent`: the draft stays, with changes that are not saved yet. */
-  function keepDraft(form, sent) {
+  /** YouTrack stored `def`, made of the fields `rows`, as `form`. The draft stays: the admin may have gone on editing it. */
+  function keepDraft(form, def, rows) {
     ed.form = form;
     ed.key = form.key;
     ed.published = true;
-    ed.baseline = sent;
-    ed.draft.fields.forEach((field) => { fieldMeta(ed, field).autoKey = false; });
+    ed.baseline = JSON.stringify(def);
+    // the key of a stored field no longer follows its label
+    rows.forEach((field, i) => {
+      field.key = def.fields[i].key;
+      fieldMeta(ed, field).autoKey = false;
+    });
     renderHeader();
     changed();
   }
@@ -358,7 +340,7 @@ export function mountEditor(app, params) {
     put(summary,
       h('h2', { id: 'hf-summary-title', tabIndex: -1, text: title }),
       h('ul', null, errors.map((err) => h('li', null,
-        h('button', { type: 'button', class: 'hf-link', text: err.message, on: { click: () => focusPath(solvedAt(err)) } }),
+        h('button', { type: 'button', class: 'hf-link', text: err.message, on: { click: () => focusPath(err.path) } }),
         ...fixButtons(ed, err, 'hf-summary-fix-')))));
     summary.hidden = false;
     ed.summaryShown = true;
@@ -422,29 +404,23 @@ export function mountEditor(app, params) {
       }
       await withBusy(btn, async () => {
         const def = FormCore.normalizeDefinition(ed.draft).def;
+        const rows = ed.draft.fields.slice();
         const before = new Set(Object.keys(app.store.forms));
         const body = { def };
-        const sent = JSON.stringify(def);
         const oldRev = ed.form ? ed.form.rev : 0;
         if (ed.key) body.key = ed.key;
         try {
           ed.writing = app.api.write('form/save', body);
           const res = await ed.writing;
+          if (ed.destroyed) return;
           const key = findSavedKey(res, before, def);
           if (!key) throw new Error('The form was saved, but the builder could not find it afterwards. Open the list of forms.');
-          const untouched = JSON.stringify(FormCore.normalizeDefinition(ed.draft).def) === sent;
-          if (untouched) load(app.store.forms[key], true);
-          else keepDraft(app.store.forms[key], sent);
+          keepDraft(app.store.forms[key], def, rows);
           // what does not fit the project is only said here, so then the admin reads it before the next page
-          if (publish && !(Array.isArray(res.warnings) && res.warnings.length)) {
-            await app.go('publish', { key });
-            return;
-          }
+          const warned = Array.isArray(res.warnings) && res.warnings.length > 0;
+          if (publish && !warned && (await app.go('publish', { key }))) return;
           renderSummary(false, []);
-          if (untouched) renderAll();
-          // the button that had the focus may be gone (Undo)
-          if (!el.contains(document.activeElement)) heading.focus({ preventScroll: true });
-          showSaved(res || {}, ed.form.rev !== oldRev);
+          showSaved(res, ed.form.rev !== oldRev);
         } catch (e) {
           slot.append(summary);
           handleSaveError(e);
@@ -477,7 +453,7 @@ export function mountEditor(app, params) {
     if (warnings.length) {
       extra.push(h('p', { text: 'Some settings do not fit the project:' }),
         h('ul', null, warnings.slice(0, 20).map((w) => h('li', null,
-          h('button', { type: 'button', class: 'hf-link', text: w.message, on: { click: () => focusPath(solvedAt(w)) } })))));
+          h('button', { type: 'button', class: 'hf-link', text: w.message, on: { click: () => focusPath(w.path) } })))));
     }
     const line = h('p', { attrs: { role: 'status' }, text });
     const actions = h('div', { class: 'hf-row' });

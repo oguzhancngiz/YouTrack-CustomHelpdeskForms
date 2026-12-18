@@ -235,7 +235,10 @@
       form.updatedAt = Date.now();
       form.updatedBy = 'admin';
       touch();
-      return { store: clone(store), key };
+      const known = (ref) => tags.some((tag) => tagStamps[tag.id] === ref.key);
+      const warnings = norm.def.presets.tags.map((ref, i) => ({ ref, i })).filter(({ ref }) => !known(ref))
+        .map(({ ref, i }) => ({ path: 'presets.tags.' + i, code: 'tagMissing', message: 'The tag "' + ref.name + '" no longer exists, so new tickets do not get it. Remove it or add it again.' }));
+      return { store: clone(store), key, warnings };
     },
 
     'POST form/status': (body) => {

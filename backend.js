@@ -268,7 +268,7 @@ function projectProblems(project, def) {
   });
   def.presets.fields.forEach((preset, i) => {
     const path = 'presets.fields.' + i;
-    checkField(path, 'Fixed value for ' + preset.target.name, preset.target, [].concat(preset.value), path,
+    checkField(path, 'Fixed value for ' + preset.target.name, preset.target, [].concat(preset.value), path + '.value',
       (type) => core.presetFits(type, preset.value), 'New tickets would not get it.');
   });
   def.presets.tags.forEach((ref, i) => {
