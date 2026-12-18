@@ -135,11 +135,13 @@
   };
   /**
    * The type of a label field (see labelField) for each input. Numbers are kept as typed: an "integer" field wraps
-   * large numbers and a "float" field rounds them, and the rule checks the format anyway.
+   * large numbers and a "float" field rounds them, and the rule checks the format anyway. So are dates: YouTrack's date box
+   * sends the chosen day with the time that it is for the person, and the field then keeps the day that this is in UTC, which
+   * is another one for hours of every day (in Los Angeles from 4 p.m., in Istanbul until 3 a.m.).
    */
   var LABEL_TYPES = {
     text: 'string', email: 'string', tel: 'string', url: 'string', number: 'string', integer: 'string', textarea: 'text',
-    date: 'date', datetime: 'date and time', select: 'enum[1]', radio: 'enum[1]', multiselect: 'enum[*]', checkbox: 'enum[1]'
+    date: 'string', datetime: 'date and time', select: 'enum[1]', radio: 'enum[1]', multiselect: 'enum[*]', checkbox: 'enum[1]'
   };
   /**
    * The name of a label field: "Full name (HELP form label)", "Full name (HELP form label 2)". People see the label; the
@@ -226,11 +228,13 @@
       yes: 'Yes',
       no: 'No',
       choose: 'Choose…',
+      dateFormat: 'YYYY-MM-DD',
       // intake rule
       srvRequired: 'Fill in these fields: {labels}.',
       srvInvalid: 'Check these fields: {labels}.',
       srvReload: 'If you do not see one of them, reload the page.',
       srvOptions: 'Choose one of these: {options}.',
+      srvDate: 'Enter a date like 2026-12-24.',
       srvGone: 'This form is no longer available.',
       srvUnknown: 'This form is no longer available. Reload the page and try again.',
       srvOld: 'This form has been updated. Reload the page and send it again.',
@@ -287,10 +291,12 @@
       yes: 'Evet',
       no: 'Hayır',
       choose: 'Seçin…',
+      dateFormat: 'GG.AA.YYYY',
       srvRequired: 'Şu alanları doldurun: {labels}.',
       srvInvalid: 'Şu alanları kontrol edin: {labels}.',
       srvReload: 'Bunlardan birini görmüyorsanız sayfayı yenileyin.',
       srvOptions: 'Şunlardan birini seçin: {options}.',
+      srvDate: '24.12.2026 gibi bir tarih girin.',
       srvGone: 'Bu form artık kullanılmıyor.',
       srvUnknown: 'Bu form artık kullanılmıyor. Sayfayı yenileyip tekrar deneyin.',
       srvOld: 'Bu form güncellendi. Sayfayı yenileyip tekrar gönderin.',
@@ -354,6 +360,20 @@
   function validDate(y, m, d) {
     var date = new Date(Date.UTC(+y, +m - 1, +d));
     return date.getUTCFullYear() === +y && date.getUTCMonth() === +m - 1 && date.getUTCDate() === +d && +y >= 1900 && +y <= 2999;
+  }
+
+  /**
+   * A date typed by a person, as "2026-12-24", or "". With the year first it reads the same everywhere. Otherwise the day
+   * comes first in Turkish; in English both orders exist, so one of the numbers has to show which is the day.
+   */
+  function readDate(text, loc) {
+    var iso = function (y, m, d) { return y + '-' + ('0' + m).slice(-2) + '-' + ('0' + d).slice(-2); };
+    var m = /^(\d{4})[-.\/ ]+(\d{1,2})[-.\/ ]+(\d{1,2})$/.exec(text);
+    if (m) return iso(m[1], m[2], m[3]);
+    m = /^(\d{1,2})[-.\/ ]+(\d{1,2})[-.\/ ]+(\d{4})$/.exec(text);
+    if (!m) return '';
+    if (locale(loc) === 'tr' || +m[1] > 12 || +m[1] === +m[2]) return iso(m[3], m[2], m[1]);
+    return +m[2] > 12 ? iso(m[3], m[1], m[2]) : '';
   }
 
   /**
@@ -907,7 +927,7 @@
       title: field.label + (field.required ? '*' : ''),
       type: LABEL_TYPES[field.input],
       values: values,
-      hint: field.placeholder || (values.length ? t(def.locale, 'choose') : '')
+      hint: field.placeholder || (values.length ? t(def.locale, 'choose') : field.input === 'date' ? t(def.locale, 'dateFormat') : '')
     };
   }
 
@@ -919,7 +939,7 @@
    * `options.canonical`: the data is the `values` of an earlier check, as the helpdesk form puts them in the envelope
    *   (server). Numbers must then be in the canonical form ("1500.25": dot decimal, no grouping) and are not read with
    *   the form's locale rules a second time: in Turkish, "2,750" becomes "2.750", which those rules would read as
-   *   2750. Numbers are the only input read with locale rules; the other checks give the same result when repeated.
+   *   2750. Dates are read with locale rules, too; the other checks give the same result when repeated.
    * Returns { values: { key: string | [string] | boolean }, errors: [{ key, code }] }; `values` holds only valid,
    * non-empty values, cleaned.
    */
@@ -983,6 +1003,7 @@
             // only on the page; the rule keeps such a number in the description instead of refusing the ticket
             else if (!opts.canonical && savedAsInteger(field) && !fitsInteger(text)) error = 'integerRange';
           } else if (field.input === 'date') {
+            if (!opts.canonical) text = readDate(text, def.locale);
             var dm = DATE_RE.exec(text);
             if (!dm || !validDate(dm[1], dm[2], dm[3])) error = 'date';
           } else if (field.input === 'datetime') {

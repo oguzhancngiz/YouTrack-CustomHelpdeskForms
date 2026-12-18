@@ -403,12 +403,6 @@ function readBox(issue, field, projectField) {
   }, null);
 }
 
-/** The day of a "date" value. YouTrack keeps midday in UTC, but its page sends midnight where the customer is. */
-function dayOf(time) {
-  const rest = ((time % 864e5) + 864e5) % 864e5;
-  return new Date(rest === 0 || rest === 432e5 ? time : Math.round(time / 864e5) * 864e5).toISOString().slice(0, 10);
-}
-
 /** The stamp of a label field (FormCore.labelField), or '' for every other custom field. */
 function labelStamp(projectField) {
   const stamp = attempt(() => String(projectField.extensionProperties.hfLabel || ''), '');
@@ -438,7 +432,7 @@ function labelValue(issue, projectField) {
       return names.length ? names : undefined;
     }
     if (SINGLE_BUNDLE.indexOf(type) >= 0) return value.name;
-    if (type === 'date') return dayOf(value);
+    if (type === 'date') return new Date(value).toISOString().slice(0, 10);
     if (type === 'date and time') return new Date(value).toISOString().slice(0, 19) + 'Z';
     return String(value);
   }, undefined);
@@ -597,8 +591,8 @@ function problemText(def, missing, wrong) {
   wrong.slice(0, 3).forEach((e) => {
     const field = core.fieldByKey(def, e.key);
     const options = field.options.join(', ');
-    parts.push(field.label + ': ' + (e.code === 'option' && options.length <= 200
-      ? core.t(def.locale, 'srvOptions', { options: options })
+    parts.push(field.label + ': ' + (e.code === 'option' && options.length <= 200 ? core.t(def.locale, 'srvOptions', { options: options })
+      : e.code === 'date' ? core.t(def.locale, 'srvDate') // typed into a text box (LABEL_TYPES)
       : core.fieldErrorMessage(def, field, e.code)));
   });
   return parts.join(' ');

@@ -75,8 +75,12 @@ envelope and error tags. Read it first. Never duplicate its rules elsewhere: cal
 - `POST admin/customFieldSettings/bundles/enum/{id}` with `values` replaces the set: values left out are removed, `ordinal`
   gives the order.
 - Extension properties work on `ProjectCustomField`, in HTTP handlers and in the rule.
-- The page sends a date as the time of midnight where the visitor is, and a date and time as a time, too (read in its code, not
-  measured). `dayOf` in intake.js finds the day for every time zone up to UTC+11:30.
+- The page's date box sends the chosen day with the time that it is for the visitor, as epoch ms, and a `date` field keeps the
+  day that this is in UTC (measured: 24 December, chosen in Los Angeles at 17:29, is stored as the 25th; chosen in Istanbul at
+  00:59 or in Tokyo at 03:28, as the 23rd). Nothing in the request says where the visitor is, so the rule cannot repair it: label
+  fields ask for dates as text (`LABEL_TYPES`, `readDate`), and a date never uses the box of a project field (`ownBox`).
+- Making the label fields of a form asks about `groups` (once), and for each field about `admin/customFieldSettings/customFields`
+  and `admin/projects`; the set of values of a list was made without a question (measured with three forms).
 - HTTP handlers: the platform enforces an endpoint's `permissions` (403 for guest). Endpoints without `permissions`
   are callable by the guest account where guest is not banned – every endpoint here declares `UPDATE_PROJECT`.
 - `HELPDESK_CHANNEL` widget = a card in Project settings > Channels, next to Email and Online Forms; it opens the

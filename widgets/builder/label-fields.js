@@ -33,8 +33,8 @@ const NAME_TRIES = 5;
 // YouTrack wants a text for an empty field; this one looks empty.
 const BLANK = '\u2800';
 const ENTITIES = {
-  'string': 'SimpleProjectCustomField', 'text': 'TextProjectCustomField', 'date': 'SimpleProjectCustomField',
-  'date and time': 'SimpleProjectCustomField', 'enum[1]': 'EnumProjectCustomField', 'enum[*]': 'EnumProjectCustomField'
+  'string': 'SimpleProjectCustomField', 'text': 'TextProjectCustomField', 'date and time': 'SimpleProjectCustomField',
+  'enum[1]': 'EnumProjectCustomField', 'enum[*]': 'EnumProjectCustomField'
 };
 
 const sameList = (a, b) => a.length === b.length && a.every((item, i) => item === b[i]);
@@ -64,8 +64,9 @@ export function ownBox(field, fields) {
   const pf = findTargetField(fields, field.target);
   if (!pf || !pf.isPublic || pf.condition || pf.title !== field.label || pf.marked !== !!field.required) return null;
   if (!FormCore.inputFits(field.input, { kind: 'field', type: pf.type })) return null;
-  // YouTrack's box reads "1.500" as 1.5 and keeps no more than 32 bits; a label field keeps what people type
-  if (field.input === 'number' || field.input === 'integer') return null;
+  // YouTrack's box reads "1.500" as 1.5 and keeps no more than 32 bits, and its date box can be a day off (LABEL_TYPES in
+  // form-core.js); a label field keeps what people type
+  if (['number', 'integer', 'date'].indexOf(field.input) >= 0) return null;
   if (field.options.length && !(pf.bundle && sameList(pf.values, field.options))) return null;
   return pf;
 }
@@ -88,6 +89,12 @@ export function boxProblem(form, field, fields) {
   if (!pf || !FormCore.inputFits(field.input, { kind: 'field', type: pf.type })) return 'missing';
   if (!pf.isPublic) return 'private';
   return pf.required && !alwaysFilled(form, pf.name) ? 'required' : '';
+}
+
+/** The labels of the questions that YouTrack's page shows with its own date box, which can be a day off (see LABEL_TYPES). */
+export function dateBoxes(form, fields) {
+  return FormCore.pagePlan(form.def, (field) => !boxProblem(form, field, fields)).boxes
+    .map((key) => FormCore.fieldByKey(form.def, key)).filter((field) => field.input === 'date').map((field) => field.label);
 }
 
 /** The ids of the fields that the pages of the forms use; `except`: the key of a form that does not count. */

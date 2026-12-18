@@ -302,6 +302,13 @@ async function run(M, P) {
   eq('links in a text', ['see https://medium.com/@jane/a_b.', '(https://x.com/a_(b))', 'https://x.com/ab ok_', '[x](https://x.com/a_b)', '@admin https://x.com/@admin'].map(C.escapeMultiline),
     ['see <https://medium.com/%40jane/a_b>.', '(<https://x.com/a_(b)>)', 'https://x.com/ab ok\\_', '\\[x\\](<https://x.com/a_b>)', '@\u200Badmin <https://x.com/%40admin>']);
   eq('small decimals', [C.sameNumber('0.0000001', 0.0000001), C.sameNumber('0.0000123400', 0.00001234), presetDef('float', '0.0000001')], [true, true, []]);
+  const typed = (value, locale, options) => check({ input: 'date', target: { kind: 'line' } }, value, options, locale);
+  eq('dates as people type them: Turkish', ['24.12.2026', '24/12/2026', '5.6.2026', '2026-12-24', '2026.6.5', '32.12.2026', '12/24/2026', 'yarın', '24.12.26'].map((v) => typed(v, 'tr')),
+    ['2026-12-24', '2026-12-24', '2026-06-05', '2026-12-24', '2026-06-05', 'date', 'date', 'date', 'date']);
+  eq('dates as people type them: English', ['2026-12-24', '2026/6/5', '24/12/2026', '12/24/2026', '5/5/2026', '5/6/2026', '2026-02-30'].map((v) => typed(v, 'en')),
+    ['2026-12-24', '2026-06-05', '2026-12-24', '2026-12-24', '2026-05-05', 'date', 'date']);
+  eq('dates that were checked already are not read again', [typed('24.12.2026', 'tr', { canonical: true }), typed('2026-12-24', 'tr', { canonical: true })], ['date', '2026-12-24']);
+  eq('label field of a date', ['tr', 'en'].map((locale) => { const f = C.labelField({ locale }, { label: 'D', input: 'date', required: true, options: [], placeholder: '' }); return [f.title, f.type, f.hint]; }), [['D*', 'string', 'GG.AA.YYYY'], ['D*', 'string', 'YYYY-MM-DD']]);
   eq('a long text in a number field asks for a number', check({ input: 'number', target: { kind: 'line' } }, '9'.repeat(300)), 'number');
   eq('soft line breaks', C.cleanText('a\u2028b\u000Bc', 50, true), 'a\nb\nc');
 
@@ -408,6 +415,9 @@ async function run(M, P) {
   eq('a label that is a question', C.t('en', 'srvRequired', { labels: 'Name, What do you need?' }), 'Fill in these fields: Name, What do you need?');
   eq('names that people typed stay as they are', C.t('en', 'fileTooLarge', { name: 'Invoice!.pdf' }), 'Invoice!.pdf is larger than 10 MB.');
   const F = await import('../widgets/builder/label-fields.js');
+  const due = [pf('8-1', 'Due', 'date')];
+  const dueForm = makeForm(C.normalizeDefinition({ title: 'T', fields: pageDef.fields.slice(0, 2).concat([{ key: 'due', label: 'Due', input: 'date', target: to('8-1', 'Due', 'date') }]) }).def);
+  eq('a date never uses the date box of a project field when only the labels are shown', [F.ownBox(C.fieldByKey(dueForm.def, 'due'), due), F.dateBoxes(dueForm, due)], [null, ['Due']]);
   const label = (name, n) => name + ' (HELP form label' + (n ? ' ' + n : '') + ')';
   const protos = {};
   const bundles = {};
@@ -453,7 +463,7 @@ async function run(M, P) {
   const changed = JSON.parse(JSON.stringify(trDef));
   Object.assign(changed.fields[1], { label: 'Adınız', required: false });
   Object.assign(changed.fields[4], { options: ['Low', 'High', 'None'] });
-  changed.fields[3].input = 'date';
+  changed.fields[3].input = 'datetime';
   changed.fields[3].placeholder = '';
   use(C.normalizeDefinition(changed).def, 2);
   eq('label fields: new ones for other words and another type, new choices in place', await update(), ['field ' + label('Adınız'), 'attach ' + label('Adınız'), 'field ' + label('Tutar', 3), 'attach ' + label('Tutar', 3), 'values Low,High,None', 'carrier/page', '(next)', 'update', 'carrier/page']);

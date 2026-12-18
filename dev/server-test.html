@@ -260,7 +260,7 @@
   // label fields: they only carry the answers
   const carry = (key, type, title, more) => Object.assign({ type, title, label: 'labelstamp' + key + 'x' }, more);
   const carriers = { Name: carry('s', 'string', 'Ad Soyad*'), Kvkk: carry('k', 'enum[1]', 'KVKK: okudum*', { values: ['Evet', 'Hayır'] }), Tutar: carry('n', 'string', 'Tutar'), Urgent: carry('o', 'enum[1]', 'Öncelik', { values: ['High', 'Low'] }),
-    Mesaj: carry('m', 'text', 'Mesaj'), Konular: carry('x', 'enum[*]', 'Konular', { values: ['A', 'B'] }), Gun: carry('d', 'date', 'Gün'), Other: carry('q', 'string', 'Sipariş no *'),
+    Mesaj: carry('m', 'text', 'Mesaj'), Konular: carry('x', 'enum[*]', 'Konular', { values: ['A', 'B'] }), Gun: carry('d', 'string', 'Gün'), Other: carry('q', 'string', 'Sipariş no *'),
     Priority: { type: 'enum[1]', values: ['High', 'Low', 'None'] }, Amount: { type: 'float' } };
   const labelDef = C.normalizeDefinition({ title: 'T', locale: 'tr', fields: [EMAIL,
     { key: 's', label: 'Ad Soyad', input: 'text', required: true, target: { kind: 'summary' } },
@@ -269,7 +269,7 @@
     { key: 'm', label: 'Mesaj', input: 'textarea', target: { kind: 'description' } }, { key: 'x', label: 'Konular', input: 'multiselect', options: ['A', 'B'], target: { kind: 'line' } },
     { key: 'd', label: 'Gün', input: 'date', target: { kind: 'line' } }] }).def;
   const where = { s: 'Name', k: 'Kvkk', n: 'Tutar', o: 'Urgent', m: 'Mesaj', x: 'Konular', d: 'Gun' };
-  const given = { Name: ' Emma  ', Kvkk: { name: 'Evet' }, Tutar: '2,5', Urgent: { name: 'High' }, Mesaj: 'a_b @admin', Konular: [{ name: 'B' }], Gun: Date.UTC(2026, 11, 20, 12) };
+  const given = { Name: ' Emma  ', Kvkk: { name: 'Evet' }, Tutar: '2,5', Urgent: { name: 'High' }, Mesaj: 'a_b @admin', Konular: [{ name: 'B' }], Gun: '20/12/2026' };
   const viaPage = (set, more) => page(Object.assign({ spec: carriers, def: labelDef, labels: where, s: '', set }, more));
   const saved = { s: 'Emma', fields: { Priority: 'High', Amount: 2.5 }, tags: ['VIP'], text: 'a\\_b @\u200badmin | **Konular:** B  \n**Gün:** 20\\.12.2026' };
   eq('labels: every answer goes where the form saves it, and the label fields are empty', viaPage(given), saved);
@@ -285,7 +285,7 @@
   eq('labels: a website request with label fields was made by hand', /^REFUSED HF:bad/.test(viaSite({ Other: 'x' }).refused), true);
   eq('labels: an online form that the app does not know', viaPage(given, { stamp: '' }), { s: 'Emma', fields: {}, tags: [], text: '' });
   eq('labels: its answers are in the description', (() => { const project = makeProject(carriers); const issue = makeIssue(project, carriers, given); Object.assign(issue, { channel: { name: 'Copy', extensionProperties: {} }, summary: '', description: '' }); rule.action({ issue }); return issue.description; })(),
-    '**Ad Soyad:** Emma  \n**KVKK: okudum:** Evet  \n**Tutar:** 2,5  \n**Öncelik:** High  \n**Mesaj:** a\\_b @\u200badmin  \n**Konular:** B  \n**Gün:** 2026-12-20');
+    '**Ad Soyad:** Emma  \n**KVKK: okudum:** Evet  \n**Tutar:** 2,5  \n**Öncelik:** High  \n**Mesaj:** a\\_b @\u200badmin  \n**Konular:** B  \n**Gün:** 20/12/2026');
   eq('labels: other tickets are not touched', viaPage({}, { stamp: '' }), 'NOT TOUCHED');
   const strictDef = C.normalizeDefinition({ title: 'T', locale: 'tr', fields: [EMAIL, SUBJECT, field('i', 'integer', 'Count', 'integer', { label: 'Adet' }), { key: 'n', label: 'Tutar', input: 'number', target: { kind: 'line' } }, { key: 'w', label: 'Second email', input: 'email', target: { kind: 'line' } }] }).def;
   const strictSpec = { Subject: carry('s', 'string', 'Subject *'), Adet: carry('i', 'string', 'Adet'), Tutar: carry('n', 'string', 'Tutar'), Mail: carry('w', 'string', 'Second email'), Count: { type: 'integer' } };
@@ -352,8 +352,9 @@
   eq('labels: a "No" in the other language is no tick', [tick('Hayır', 'en'), tick('No', 'tr'), tick('Yes', 'tr')], [[0, ''], [0, ''], [1, '']]);
   eq('labels: an unknown word in an optional checkbox is kept as text', tick('Maybe', 'en'), [0, '**Newsletter:** Maybe']);
   const dayDef = define([{ key: 'd', label: 'Day', input: 'date', target: { kind: 'line' } }]);
-  const day = (time) => page({ spec: { Day: carry('d', 'date', 'Day') }, def: dayDef, page: { rev: 1, boxes: ['email', 's', 'd'], more: false, fields: { d: { id: '5-1', name: 'x', stamp: 'labelstampdx' } } }, set: { Day: time } }).text;
-  eq('labels: the day that was chosen, in every time zone', [Date.UTC(2026, 11, 20, 12), Date.UTC(2026, 11, 20), Date.UTC(2026, 11, 19, 21), Date.UTC(2026, 11, 20, 8)].map(day), Array(4).fill('**Day:** 2026-12-20'));
+  const day = (value, type) => { const r = page({ spec: { Day: carry('d', type || 'string', 'Day') }, def: dayDef, page: { rev: 1, boxes: ['email', 's', 'd'], more: false, fields: { d: { id: '5-1', name: 'x', stamp: 'labelstampdx' } } }, set: { Day: value } }); return r.text || r; };
+  eq('labels: a date as people type it', [day('2026-12-20'), day('12/20/2026'), day('5/6/2026')], ['**Day:** 2026-12-20', '**Day:** 2026-12-20', 'REFUSED Day: Enter a date like 2026-12-24.']);
+  eq('labels: a date from a date field of an earlier version', day(Date.UTC(2026, 11, 20, 12), 'date'), '**Day:** 2026-12-20');
   eq('page: fixed values and tags', page({ spec: { F: { type: 'string' } }, def: define([], { fields: [{ target: { kind: 'field', id: '1-3', name: 'F', type: 'string' }, value: 'web' }], tags: [{ key: 'tagstamp1234', name: 'VIP' }] }) }), { s: 'Hi', fields: { F: 'web' }, tags: ['VIP'], text: '' });
 
   // ---------------------------------------------------------------- backend: what can be saved

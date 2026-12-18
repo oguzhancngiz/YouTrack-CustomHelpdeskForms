@@ -19,7 +19,10 @@ The app changes your project with your access rights, and YouTrack asks before a
 Not on the direct link. YouTrack always calls this box "Email address", and it needs the address to create the ticket. If your label says something else, for example "Work email", it is shown behind the question mark next to the name. On your own website the form shows your label.
 
 **Can the direct link look exactly like the preview?**
-It has your title, texts, labels, choices and order of fields, but YouTrack draws the page. Radio buttons and single checkboxes are lists there, help texts open with a question mark, and the button has YouTrack's text. The form on your own website looks like the preview.
+It has your title, texts, labels, choices and order of fields, but YouTrack draws the page. Radio buttons and single checkboxes are lists there, dates are typed, help texts open with a question mark, and the button has YouTrack's text. The form on your own website looks like the preview.
+
+**Why do people type dates on the direct link?**
+YouTrack's own date box can save the day before or after the chosen one: it depends on the time of day and the time zone of the person. So a link with only your labels asks for dates in a text box, for example 2026-12-24 (24.12.2026 in Turkish forms), and the app checks what people type. The form on your own website has a calendar. If your link also shows YouTrack's names, it uses YouTrack's date box.
 
 **Why am I not asked for my email address on the direct link?**
 Because you are signed in, and YouTrack knows who you are. Open the link in a private window to see it as your customers do.

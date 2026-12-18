@@ -21,7 +21,7 @@
  */
 import { h, button, notice, openDialog, errorText } from './ui.js';
 import { findTargetField } from './model.js';
-import { labelPlan, requestCount } from './label-fields.js';
+import { labelPlan, requestCount, dateBoxes } from './label-fields.js';
 import { boxProblem } from './online-form.js';
 
 const FormCore = window.FormCore;
@@ -42,6 +42,7 @@ export function nameList(names, most = 8) {
  *   add       names of the fields to add             missing   their labels, without the "*"
  *   requests  how many changes YouTrack may ask about   all    how many label fields the form needs
  *   without   labels that have no box of their own with YouTrack's names
+ *   dates     labels of dates that YouTrack's own date box would ask for then
  */
 export function labelFacts(app, form) {
   const { fields } = app.cache;
@@ -54,8 +55,14 @@ export function labelFacts(app, form) {
     missing: create.map((item) => item.field.label),
     all: plan.filter((item) => !item.own).length,
     requests: requestCount(plan, fields),
-    without: rest.map((key) => FormCore.fieldByKey(form.def, key).label)
+    without: rest.map((key) => FormCore.fieldByKey(form.def, key).label),
+    dates: dateBoxes(form, fields)
   };
+}
+
+/** What an admin has to know about YouTrack's date box, or ''. `labels`: see dateBoxes. */
+export function dateWarning(labels) {
+  return labels.length ? ' YouTrack\'s own date box can save ' + nameList(labels, 4) + ' one day too early or too late, depending on where and when people fill in the form.' : '';
 }
 
 /**
@@ -122,12 +129,13 @@ export function labelChoice({ form, facts, fields, only, onChange }) {
   const n = facts ? facts.without.length : 0;
   const without = n ? ' ' + nameList(facts.without, 4) + (n === 1 ? ' has no box of its' : ' have no box of their') + ' own there: people write ' +
     (n === 1 ? 'this answer' : 'these answers') + ' into the description box.' : '';
+  const dates = facts ? dateWarning(facts.dates) : '';
   return h('fieldset', { class: 'hf-choice-list hf-looks' },
     h('legend', { class: 'hf-label', text: 'What people see on the direct link' }),
     option(true, 'Only my labels', !facts ? 'No other names.' : facts.add.length
       ? 'No other names. For this, the app adds ' + count(facts.add.length, 'custom field') + ' to the project. Nobody sees ' + (facts.add.length === 1 ? 'it' : 'them') + ' on tickets.'
       : 'No other names. The custom fields for this are already in the project.', only && facts ? labelCost(facts, true) : null),
-    option(false, 'My labels and YouTrack\'s names', 'Under each label, the page also shows YouTrack\'s own name for the box.' + without + ' Adds nothing to the project.'));
+    option(false, 'My labels and YouTrack\'s names', 'Under each label, the page also shows YouTrack\'s own name for the box.' + without + dates + ' Adds nothing to the project.'));
 }
 
 function ask(title, content, action, returnFocus) {

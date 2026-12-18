@@ -30,9 +30,9 @@ import {
 import { readPageUrl, linkButtons, directLink } from './form-link.js';
 import { formStatus } from './model.js';
 import { updateEntry, comparePage, stepText, boxProblem } from './online-form.js';
-import { makeLabelFields, inTurn, onlyHere, updatesRunning } from './label-fields.js';
+import { makeLabelFields, inTurn, onlyHere, updatesRunning, dateBoxes } from './label-fields.js';
 import {
-  labelFacts, labelChoice, confirmOnlyLabels, confirmBothNames, approvalText, stoppedNotice, nameList
+  labelFacts, labelChoice, confirmOnlyLabels, confirmBothNames, approvalText, stoppedNotice, nameList, dateWarning
 } from './label-dialog.js';
 
 const FormCore = window.FormCore;
@@ -354,7 +354,8 @@ export function mountPublish(app, params) {
         ? 'It shows only your labels.'
         : 'It shows your labels, and under them YouTrack\'s own names, such as "Summary".' + (n
           ? ' ' + nameList(pub.rest.map((field) => field.label), 4) + (n === 1 ? ' has no box of its' : ' have no box of their') + ' own there: people write ' +
-            (n === 1 ? 'this answer' : 'these answers') + ' into the description box, and the app does not check ' + (n === 1 ? 'it.' : 'them.') + noBoxReasons(f) : '') }),
+            (n === 1 ? 'this answer' : 'these answers') + ' into the description box, and the app does not check ' + (n === 1 ? 'it.' : 'them.') + noBoxReasons(f) : '') +
+          (app.cache.fields ? dateWarning(dateBoxes(f, app.cache.fields)) : '') }),
       // what it adds to the project can only be said when the fields of the project are known
       f.labels || app.cache.fields ? button(f.labels ? 'Change' : 'Show only my labels', {
         id: 'hf-look-change', small: true, variant: f.labels ? 'text' : 'default', onClick: () => changeLabels(!f.labels)
@@ -380,6 +381,8 @@ export function mountPublish(app, params) {
       h('summary', { id: 'hf-about-toggle', text: 'Why does this page look different from the preview?' }),
       h('ul', { class: 'hf-points' }, [
         'YouTrack draws this page. The app fills in your title, texts and fields, but it cannot change the look. Radio buttons and single checkboxes are lists there, and help texts open with a question mark.',
+        f.labels && f.def.fields.some((field) => field.input === 'date')
+          ? 'People type dates there (' + FormCore.t(f.def.locale, 'dateFormat') + '), and the app checks them: YouTrack\'s own date box can save the day before or after the chosen one.' : '',
         'YouTrack does not ask you for the email address, because it knows who you are. To see the page as your customers do, open the link in a private window.',
         similar ? '"Similar Tickets and Articles" finds nothing on this page: it needs YouTrack\'s own Summary box.' : '',
         !f.def.attachments.enabled && takesFiles(f)
