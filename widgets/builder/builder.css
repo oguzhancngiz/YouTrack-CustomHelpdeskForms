@@ -1031,15 +1031,26 @@ a.hf-btn:hover {
   }
 }
 
-/* under the rows of a long form, when what can be added stands at the left of the first ones */
+/* where the next row will be: as wide as the rows. On small screens the list of what can be added stands right there */
 .hf-add-below {
   display: none;
+  width: 100%;
+  min-height: 48px;
   margin-bottom: 12px;
+  border: 1px dashed var(--ring-main-color);
+  background-color: var(--ring-main-container-light-color);
+  color: var(--ring-link-color);
+  font-weight: var(--ring-font-weight-medium);
+}
+
+.hf-add-below:hover {
+  border-style: solid;
+  border-color: var(--ring-main-color);
 }
 
 @media (min-width: 600px) {
   .hf-add-below {
-    display: inline-flex;
+    display: flex;
   }
 }
 

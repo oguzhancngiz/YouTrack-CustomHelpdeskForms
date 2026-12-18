@@ -151,6 +151,8 @@ function headingText(field, index) {
  * YouTrack's own form designer; otherwise right below the rows, where a new field appears.
  */
 export function fieldsSection(ed) {
+  const add = button('Add field', { id: 'hf-add-field', className: 'hf-add-below', onClick: () => addItem(ed, BASIC_ITEMS[0]) });
+  add.prepend(icon('plus'));
   return h('section', { class: 'hf-section hf-fields-section', attrs: { 'aria-labelledby': 'hf-fields-title' } },
     h('h2', { id: 'hf-fields-title', tabIndex: -1, text: 'Fields', dataset: { path: 'fields' } }),
     h('div', { class: 'hf-problem', id: 'hf-fields-problem', hidden: true },
@@ -160,7 +162,7 @@ export function fieldsSection(ed) {
       h('div', { class: 'hf-designer-list' },
         h('ol', { class: 'hf-fields', id: 'hf-fields-list' }),
         h('div', { id: 'hf-fields-message' }),
-        button('Add field', { id: 'hf-add-field', className: 'hf-add-below', onClick: () => addItem(ed, BASIC_ITEMS[0]) })),
+        add),
       h('div', { class: 'hf-palette', id: 'hf-palette', attrs: { role: 'group', 'aria-labelledby': 'hf-palette-title' } },
         h('h3', { id: 'hf-palette-title', text: 'Add to form' }),
         h('div', { id: 'hf-palette-items' }),

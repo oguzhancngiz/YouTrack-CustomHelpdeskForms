@@ -58,6 +58,8 @@ def check_package():
 
 def main():
     shutil.copyfile(os.path.join(ROOT, 'form-core.js'), os.path.join(ROOT, WIDGET_DIR, 'form-core.js'))
+    # the card in Project settings > Channels has the logo of the app
+    shutil.copyfile(os.path.join(ROOT, 'icon.svg'), os.path.join(ROOT, WIDGET_DIR, 'icon.svg'))
     manifest = json.load(open(os.path.join(ROOT, 'manifest.json'), encoding='utf-8'))
     json.load(open(os.path.join(ROOT, 'entity-extensions.json'), encoding='utf-8'))
     if os.path.isdir(DIST):
