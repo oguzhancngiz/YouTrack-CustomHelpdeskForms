@@ -28,7 +28,7 @@
  * definition stored in the project, not on anything the browser sent.
  *
  * Stored definition of one form (Def)
- *   { title, intro, locale: 'en'|'tr', submitLabel, successMessage,
+ *   { title, intro, locale: 'en'|'tr'|'de', submitLabel, successMessage,
  *     fields: [Field], attachments: { enabled, label, maxFiles }, presets: { fields: [Preset], tags: [TagRef] } }
  * Field
  *   { key, label, help, placeholder, required, input, options: [string], maxLength, target: Target }
@@ -306,11 +306,78 @@
       srvSpam: 'Talebiniz gönderilemedi. Sayfayı yenileyip tekrar deneyin.',
       srvTooFast: 'Birkaç saniye bekleyip formu tekrar gönderin.',
       srvSubmittedVia: '"{title}" formuyla gönderildi (sürüm {rev}).'
+    },
+    de: {
+      requiredLegend: 'Mit * markierte Felder sind Pflichtfelder.',
+      required: 'Füllen Sie dieses Feld aus.',
+      requiredCheckbox: 'Aktivieren Sie dieses Kästchen, um fortzufahren.',
+      requiredChoice: 'Wählen Sie mindestens eine Option.',
+      email: 'Geben Sie eine E-Mail-Adresse wie name@beispiel.de ein.',
+      emailLetters: 'Verwenden Sie in der E-Mail-Adresse nur die Buchstaben a-z, keine Buchstaben wie ä, ß oder é.',
+      number: 'Geben Sie eine Zahl wie 1500 oder 12,5 ein.',
+      integer: 'Geben Sie eine ganze Zahl wie 12 ein.',
+      integerRange: 'Geben Sie eine ganze Zahl zwischen {min} und {max} ein.',
+      date: 'Geben Sie ein Datum ein.',
+      datetime: 'Geben Sie Datum und Uhrzeit ein.',
+      url: 'Geben Sie eine Webadresse ein, die mit https:// beginnt.',
+      tel: 'Geben Sie eine Telefonnummer aus Ziffern, Leerzeichen und + ( ) - ein.',
+      option: 'Wählen Sie eine der Optionen.',
+      tooLong: 'Kürzen Sie diesen Text auf höchstens {max} Zeichen.',
+      errorSummary: 'Prüfen Sie die folgenden Felder:',
+      send: 'Senden',
+      sending: 'Wird gesendet…',
+      success: 'Vielen Dank. Wir haben Ihre Anfrage erhalten.',
+      successId: 'Ihre Anfragenummer lautet {id}.',
+      sentUnconfirmed: 'Ihre Anfrage wurde gesendet, aber diese Seite kann nicht bestätigen, dass sie angekommen ist. Wenn Sie nichts von uns hören, kontaktieren Sie uns bitte auf einem anderen Weg.',
+      pageSignedIn: 'Wird nicht abgefragt, wenn Sie angemeldet sind.',
+      pageChoose: 'Wählen Sie eine dieser Optionen: {options}',
+      pageChooseSome: 'Wählen Sie aus: {options}',
+      pageWrite: 'Schreiben Sie eine dieser Optionen: {options}',
+      pageAlso: 'Bitte geben Sie im Feld unten auch Folgendes an:',
+      pageMore: 'Weitere Angaben',
+      pageMoreOptions: '{n} weitere',
+      sendAnother: 'Weitere Anfrage senden',
+      network: 'Die Anfrage konnte nicht gesendet werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.',
+      unconfirmed: 'Wir konnten nicht bestätigen, dass Ihre Anfrage angekommen ist. Bevor Sie sie erneut senden, prüfen Sie, ob Sie eine Bestätigung von uns per E-Mail erhalten haben.',
+      unavailable: 'Dieses Formular ist zurzeit nicht verfügbar. Versuchen Sie es später erneut.',
+      captcha: 'Bestätigen Sie, dass Sie kein Roboter sind, und senden Sie das Formular dann erneut.',
+      captchaSetup: 'Dieses Formular kann zurzeit nicht gesendet werden, weil sein Spamschutz nicht eingerichtet ist.',
+      server: 'Bei uns ist ein Fehler aufgetreten. Versuchen Sie es in einigen Minuten erneut.',
+      files: 'Anhänge',
+      filesHint: 'Bis zu {n} Dateien, je höchstens 10 MB.',
+      fileHint: 'Eine Datei, höchstens 10 MB.',
+      tooManyFiles: 'Fügen Sie höchstens {n} Dateien an.',
+      fileTooLarge: '{name} ist größer als 10 MB.',
+      filesRefused: 'Dieses Formular kann zurzeit keine Anhänge annehmen. Senden Sie es ohne Dateien erneut.',
+      leaveEmpty: 'Lassen Sie dieses Feld leer.',
+      yes: 'Ja',
+      no: 'Nein',
+      choose: 'Auswählen…',
+      dateFormat: 'TT.MM.JJJJ',
+      srvRequired: 'Füllen Sie diese Felder aus: {labels}.',
+      srvInvalid: 'Prüfen Sie diese Felder: {labels}.',
+      srvReload: 'Wenn Sie eines davon nicht sehen, laden Sie die Seite neu.',
+      srvOptions: 'Wählen Sie eine dieser Optionen: {options}.',
+      srvDate: 'Geben Sie ein Datum wie 24.12.2026 ein.',
+      srvGone: 'Dieses Formular ist nicht mehr verfügbar.',
+      srvUnknown: 'Dieses Formular ist nicht mehr verfügbar. Laden Sie die Seite neu und versuchen Sie es erneut.',
+      srvOld: 'Dieses Formular wurde aktualisiert. Laden Sie die Seite neu und senden Sie es erneut.',
+      srvPaused: 'Dieses Formular nimmt zurzeit keine Anfragen an.',
+      srvBad: 'Die Formulardaten konnten nicht gelesen werden. Laden Sie die Seite neu und versuchen Sie es erneut.',
+      srvEmail: 'Geben Sie eine gültige E-Mail-Adresse ein.',
+      srvSpam: 'Ihre Anfrage konnte nicht gesendet werden. Laden Sie die Seite neu und versuchen Sie es erneut.',
+      srvTooFast: 'Warten Sie einige Sekunden und senden Sie das Formular dann erneut.',
+      srvSubmittedVia: 'Gesendet mit dem Formular "{title}" (Version {rev}).'
     }
   };
 
   function locale(value) {
-    return value === 'tr' ? 'tr' : 'en';
+    return has(MESSAGES, value) ? value : 'en';
+  }
+
+  /** Turkish and German write "1.500,25" and "24.12.2026"; English writes "1,500.25" and has no one order for dates. */
+  function usesComma(loc) {
+    return locale(loc) !== 'en';
   }
 
   function t(loc, id, params) {
@@ -364,7 +431,7 @@
 
   /**
    * A date typed by a person, as "2026-12-24", or "". With the year first it reads the same everywhere. Otherwise the day
-   * comes first in Turkish; in English both orders exist, so one of the numbers has to show which is the day.
+   * comes first in Turkish and German; in English both orders exist, so one of the numbers has to show which is the day.
    */
   function readDate(text, loc) {
     var iso = function (y, m, d) { return y + '-' + ('0' + m).slice(-2) + '-' + ('0' + d).slice(-2); };
@@ -372,19 +439,19 @@
     if (m) return iso(m[1], m[2], m[3]);
     m = /^(\d{1,2})[-.\/ ]+(\d{1,2})[-.\/ ]+(\d{4})$/.exec(text);
     if (!m) return '';
-    if (locale(loc) === 'tr' || +m[1] > 12 || +m[1] === +m[2]) return iso(m[3], m[2], m[1]);
+    if (usesComma(loc) || +m[1] > 12 || +m[1] === +m[2]) return iso(m[3], m[2], m[1]);
     return +m[2] > 12 ? iso(m[3], m[1], m[2]) : '';
   }
 
   /**
    * A number typed by a person, as a plain decimal string ("1500", "12.5"), or null.
-   * English: "1,500.25" or "1500.25"; a comma is only a thousands separator. Turkish: "1.500,25", "12,5" or "12.5";
+   * English: "1,500.25" or "1500.25"; a comma is only a thousands separator. Turkish and German: "1.500,25", "12,5" or "12.5";
    * a dot followed by exactly three digits groups thousands, unless the number starts with 0 ("0.500" is a half).
    * Values that could be read two ways are refused.
    */
   function parseNumber(text, loc) {
     var s = String(text).trim();
-    if (locale(loc) === 'tr') {
+    if (usesComma(loc)) {
       if (/^-?[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
       else if (s.indexOf(',') >= 0 && s.indexOf('.') >= 0) return null;
       else if (s.split(',').length === 2) s = s.replace(',', '.');
@@ -758,14 +825,18 @@
 
   /** A new form definition with the minimum YouTrack needs: an email field and a required summary field. */
   function newDefinition(loc) {
-    var tr = locale(loc) === 'tr';
+    var words = {
+      en: ['Support request', 'Your email address', 'Subject', 'Message'],
+      tr: ['Destek talebi', 'E-posta adresiniz', 'Konu', 'Mesajınız'],
+      de: ['Supportanfrage', 'Ihre E-Mail-Adresse', 'Betreff', 'Nachricht']
+    }[locale(loc)];
     return normalizeDefinition({
-      title: tr ? 'Destek talebi' : 'Support request',
+      title: words[0],
       locale: locale(loc),
       fields: [
-        { key: 'email', label: tr ? 'E-posta adresiniz' : 'Your email address', input: 'email', required: true, target: { kind: 'email' } },
-        { key: 'subject', label: tr ? 'Konu' : 'Subject', input: 'text', required: true, target: { kind: 'summary' } },
-        { key: 'message', label: tr ? 'Mesajınız' : 'Message', input: 'textarea', required: false, target: { kind: 'description' } }
+        { key: 'email', label: words[1], input: 'email', required: true, target: { kind: 'email' } },
+        { key: 'subject', label: words[2], input: 'text', required: true, target: { kind: 'summary' } },
+        { key: 'message', label: words[3], input: 'textarea', required: false, target: { kind: 'description' } }
       ]
     }).def;
   }
@@ -938,7 +1009,7 @@
    * `options.strictKeys`: data keys that the definition does not have are errors (server).
    * `options.canonical`: the data is the `values` of an earlier check, as the helpdesk form puts them in the envelope
    *   (server). Numbers must then be in the canonical form ("1500.25": dot decimal, no grouping) and are not read with
-   *   the form's locale rules a second time: in Turkish, "2,750" becomes "2.750", which those rules would read as
+   *   the form's locale rules a second time: in Turkish and German, "2,750" becomes "2.750", which those rules would read as
    *   2750. Dates are read with locale rules, too; the other checks give the same result when repeated.
    * Returns { values: { key: string | [string] | boolean }, errors: [{ key, code }] }; `values` holds only valid,
    * non-empty values, cleaned.
@@ -1050,17 +1121,17 @@
 
   /**
    * A value as text for the ticket (summary, description lines). Numbers are stored canonical ("2.750" is 2.75), so
-   * Turkish forms show them with a decimal comma, as the customer typed them; "2.750" would read as 2750 there.
-   * Dates are stored as 2026-12-20; Turkish forms show them as 20.12.2026. Times keep their offset from UTC.
+   * Turkish and German forms show them with a decimal comma, as the customer typed them; "2.750" would read as 2750 there.
+   * Dates are stored as 2026-12-20; those forms show them as 20.12.2026. Times keep their offset from UTC.
    */
   function displayValue(def, field, value) {
     if (value === true) return t(def.locale, 'yes');
     if (value === false) return t(def.locale, 'no');
     if (Array.isArray(value)) return value.join(', ');
-    if (field && field.input === 'number' && locale(def.locale) === 'tr' && NUMBER_RE.test(String(value))) {
+    if (field && field.input === 'number' && usesComma(def.locale) && NUMBER_RE.test(String(value))) {
       return String(value).replace('.', ',');
     }
-    if (field && (field.input === 'date' || field.input === 'datetime') && locale(def.locale) === 'tr') {
+    if (field && (field.input === 'date' || field.input === 'datetime') && usesComma(def.locale)) {
       var dm = DATE_RE.exec(String(value));
       if (dm) return dm[3] + '.' + dm[2] + '.' + dm[1];
       var tm = DATETIME_RE.exec(String(value));

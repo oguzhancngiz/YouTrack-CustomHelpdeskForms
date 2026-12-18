@@ -142,6 +142,9 @@ def editor(t):
     p.js("{ const s = document.getElementById('hf-set-locale'); s.value = 'tr'; s.dispatchEvent(new Event('change', { bubbles: true })); }")
     time.sleep(0.2)
     t.eq('a new form changes its language', t.labels(), ['E-posta adresiniz', 'Konu', 'Mesajınız'])
+    p.js("{ const s = document.getElementById('hf-set-locale'); s.value = 'de'; s.dispatchEvent(new Event('change', { bubbles: true })); }")
+    time.sleep(0.2)
+    t.eq('and again, to German', t.labels(), ['Ihre E-Mail-Adresse', 'Betreff', 'Nachricht'])
     p.click('All forms', 0.3)
     p.until("document.querySelector('.hf-forms') || document.querySelector('dialog[open]')")
 

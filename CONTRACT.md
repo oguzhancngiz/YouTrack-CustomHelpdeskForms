@@ -54,6 +54,8 @@ envelope and error tags. Read it first. Never duplicate its rules elsewhere: cal
 - `TextFeedbackBlock.text` of an online form is Markdown without HTML. App widgets cannot be embedded there.
 - YouTrack's page names its boxes itself: "Email address", "Summary", "Description", and for a custom field its localized
   name or name. The box for files has no name. Nothing in a block changes that; `description` of a block is a hint next to the name.
+- "Email address" and "Send" are in the language of the person's YouTrack profile. People who are not signed in have the one of
+  the user "guest", whose language cannot be chosen in the list of users. The language of the form has no influence.
 - `POST .../feedbackForms/{formId}` with `{title, confirmationText, blocks: [...]}` replaces all blocks; blocks with an
   `id` are kept, and an unknown `id` is dropped without an error. A `CustomFieldFeedbackBlock` needs
   `projectField: {id, $type}`. User fields are refused.
@@ -144,6 +146,8 @@ box of that one (`ownBox`).
 - Measured live: a form that the builder published with two existing label fields asked for approval four times (two names,
   the online form, its fields), its page showed "Email address" and the two labels, and the ticket and its history had only
   the fields where the answers belong.
+- A label field takes two requests, so two approvals, and they cannot be one (measured): `POST admin/projects/{id}/customFields`
+  takes only a custom field that exists, and `POST admin/customFieldSettings/customFields` ignores `instances`.
 - `POST groups` is not declared in the manifest on purpose: an approval would also cover changes to other groups.
 
 ## Backend endpoints (backend.js, scope `project`, all `permissions: ['UPDATE_PROJECT']`)
@@ -194,12 +198,12 @@ label field has a value). Action:
    date that went into a `date` field; a value for an SLA field; a typed email address that differs from
    `issue.reporter.email`. Fixed values that fail are only logged, because customers
    can read the description. Fields are found by name, never by id, and the builder matches them the same way
-   (`findTargetField` in model.js). `displayValue`: Turkish forms show numbers with a decimal comma and dates as
+   (`findTargetField` in model.js). `displayValue`: Turkish and German forms show numbers with a decimal comma and dates as
    20.12.2026; English forms show the stored form.
    Error texts: `FormCore.formatError(code, keys, FormCore.t(def.locale, 'srv…'))`.
 4. YouTrack's page (`intakePage`): without `carrier.page` → `unavailable`; a stamp that no form has → `srvGone` in both
    languages (the form was deleted or has another link now). The values come from the label fields (read as
-   people type them: "1.500,5" in Turkish), the summary, the description and the custom fields that YouTrack already
+   people type them: "1.500,5" in Turkish and German), the summary, the description and the custom fields that YouTrack already
    filled (`readBox`), and pass `validateSubmission` like the others. Not
    checked: the email address (YouTrack took the reporter from it), a field that its condition hides, the project's default
    value of a list, which nobody chose, and a list whose values in the project are no longer those of the form. A choice that

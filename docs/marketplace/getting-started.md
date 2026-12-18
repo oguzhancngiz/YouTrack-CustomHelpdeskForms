@@ -11,7 +11,7 @@ Custom Helpdesk Forms needs YouTrack 2026.3 or later and a helpdesk project. An 
 ## Your first form (project admins)
 
 4. **Open the builder.** In your helpdesk project, go to **Project settings > Channels** and open **Custom forms**. Click **New form**. You need the **Update Project** permission, and **Read Issue Private Fields** to publish a form that shows only your labels.
-5. **Name the form.** Type a title and choose the language of the texts that the form adds itself, for example error messages: English or Turkish. A new form starts with an email address, a subject and a message.
+5. **Name the form.** Type a title and choose the language of the texts that the form adds itself, for example error messages: English, Turkish or German. A new form starts with an email address, a subject and a message.
 6. **Change the fields.** Click **Edit** on a field and type your own label, for example "Full name" instead of "Subject". **Saved to** decides where the answer goes: the ticket summary, the ticket description, a project field, a tag, or a line in the description. Turn on **Required** for answers that you must have.
 7. **Add fields.** Use the buttons under **Add to form**: basic fields such as a dropdown list or a date, or the custom fields of your project. Drag a field by its handle, or use the arrows, to move it. The preview shows the form as you build it.
 8. **Publish the form.** Click **Save and publish…**. Choose what people see on the direct link: **Only my labels**, or your labels together with YouTrack's names. Then click **Publish**. YouTrack may ask you, at the top of the page, to approve the changes. With **Approve and don't ask again** it asks once for each kind of change.

@@ -265,7 +265,7 @@ function intake(ctx) {
   const form = findFormByStamp(store, stamp);
   if (!form) {
     // YouTrack's page of a form that was deleted or has another link now. The stamp does not say which: both languages.
-    if (!envelope.found) return refuse({ key: '(unknown)' }, 'unknown', core.t('en', 'srvGone') + ' / ' + core.t('tr', 'srvGone'));
+    if (!envelope.found) return refuse({ key: '(unknown)' }, 'unknown', Object.keys(core.MESSAGES).map((loc) => core.t(loc, 'srvGone')).join(' / '));
     // an old carrier of a form that now uses another one: answer in the language of the form the page names
     const named = envelope.found && !envelope.error && typeof envelope.payload.f === 'string' &&
       Object.prototype.hasOwnProperty.call(store.forms, envelope.payload.f) ? store.forms[envelope.payload.f] : null;
@@ -559,10 +559,10 @@ function isLater(form, a, b) {
   return a.rev > b.rev || (a.rev === b.rev && isPresent(a) && !isPresent(b));
 }
 
-/** Whether a choice in the list of a checkbox is a tick: true, false, or null when its words are unknown. In both languages:
+/** Whether a choice in the list of a checkbox is a tick: true, false, or null when its words are unknown. In every language:
  * the list may change a moment before the version does, and a "No" must never count as a tick. */
 function ticked(field, name) {
-  const says = (id) => ['en', 'tr'].some((loc) => core.t(loc, id) === name);
+  const says = (id) => Object.keys(core.MESSAGES).some((loc) => core.t(loc, id) === name);
   return says('no') ? false : field.required || says('yes') ? true : null;
 }
 
@@ -656,7 +656,7 @@ function intakePage(issue, form, answers, retry) {
   const place = (key) => def.fields.findIndex((field) => field.key === key);
   const shown = Object.assign({}, def, { fields: labeled.concat(boxes).sort((x, y) => place(x.key) - place(y.key)) });
   const check = (fields, canonical) => core.validateSubmission(Object.assign({}, def, { fields: fields }), data, { canonical: canonical });
-  // Answers in label fields are read as people type them ("2,5" in Turkish); values of other fields are in their stored form.
+  // Answers in label fields are read as people type them ("2,5" in Turkish and German); values of other fields are in their stored form.
   const fromLabels = check(labeled, false);
   const fromBoxes = check(boxes, true);
   const values = Object.assign({}, fromLabels.values, fromBoxes.values);

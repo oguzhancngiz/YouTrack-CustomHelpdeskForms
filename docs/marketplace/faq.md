@@ -16,7 +16,7 @@ For each published form, an online form with the same title, which you also see 
 The app changes your project with your access rights, and YouTrack asks before an app does that. The question appears at the top of the page. **Approve and don't ask again** answers it once for each kind of change. An administrator can approve the requests for everyone in **Administration > Apps > Custom Helpdesk Forms > Access**.
 
 **Can I change the name "Email address"?**
-Not on the direct link. YouTrack always calls this box "Email address", and it needs the address to create the ticket. If your label says something else, for example "Work email", it is shown behind the question mark next to the name. On your own website the form shows your label.
+Not on the direct link. This box belongs to YouTrack, which needs the address to create the ticket and writes the name itself. The same goes for the **Send** button. Both are in the language of your YouTrack, not in the language of the form: a form in Turkish shows "Email address" when YouTrack is in English. If your label says something else, it is shown behind the question mark next to the name. On your own website the form shows your label and your button.
 
 **Can the direct link look exactly like the preview?**
 It has your title, texts, labels, choices and order of fields, but YouTrack draws the page. Radio buttons and single checkboxes are lists there, dates are typed, help texts open with a question mark, and the button has YouTrack's text. The form on your own website looks like the preview.
@@ -49,7 +49,7 @@ The direct link shows the new version right away. The code on your website shows
 On your website, the form has a hidden field that only programs fill in, and requests that arrive within the first seconds are refused. For both the link and your website you can turn on CAPTCHA. YouTrack needs Google reCAPTCHA keys for that.
 
 **Which languages are supported?**
-You write your own texts in any language. The texts that a form adds itself, such as error messages, are in English or Turkish. The builder is in English. On the direct link, YouTrack's own texts follow the language of your YouTrack.
+You write your own texts in any language. The texts that a form adds itself, such as error messages, are in English, Turkish or German. The builder is in English. On the direct link, YouTrack's own texts follow the language of your YouTrack.
 
 **Can I copy a form to another project or another YouTrack?**
 Yes, with **Export backup** and **Import backup**. The imported form gets its own link when you publish it. Answers that were saved to project fields go to the fields with the same names; the editor says so when one is missing.

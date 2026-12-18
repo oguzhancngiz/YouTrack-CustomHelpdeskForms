@@ -152,7 +152,7 @@ export function mountEditor(app, params) {
 
   /** A new form in the language of the admin's YouTrack, with a title that no other form has. */
   function firstDefinition() {
-    const def = FormCore.newDefinition(/^tr/i.test(String((window.YTApp && window.YTApp.locale) || '')) ? 'tr' : 'en');
+    const def = FormCore.newDefinition(String((window.YTApp && window.YTApp.locale) || '').slice(0, 2).toLowerCase());
     const { title } = def;
     const taken = Object.keys(app.store.forms).map((key) => app.store.forms[key].def.title);
     for (let n = 2; taken.indexOf(def.title) >= 0; n++) def.title = title + ' ' + n;
@@ -256,7 +256,7 @@ export function mountEditor(app, params) {
     });
     const lang = selectField({
       id: 'hf-set-locale', label: 'Language', value: FormCore.locale(d.locale),
-      options: [{ value: 'en', label: 'English' }, { value: 'tr', label: 'Türkçe' }],
+      options: [{ value: 'en', label: 'English' }, { value: 'tr', label: 'Türkçe' }, { value: 'de', label: 'Deutsch' }],
       hint: 'For error messages and similar texts.',
       onChange: (v) => {
         translateStarters(d, v);

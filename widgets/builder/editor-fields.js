@@ -38,13 +38,13 @@ const FormCore = window.FormCore;
 const LIMITS = FormCore.LIMITS;
 
 // What the palette offers besides the project's custom fields. Labels of new fields are in the form's language.
-const NEW_LABEL = { en: 'New field', tr: 'Yeni alan' };
-const FIRST_LABELS = { date: { en: 'Date', tr: 'Tarih' }, tel: { en: 'Phone number', tr: 'Telefon numarası' } };
-const NEW_OPTIONS = { en: ['Option 1', 'Option 2'], tr: ['Seçenek 1', 'Seçenek 2'] };
+const NEW_LABEL = { en: 'New field', tr: 'Yeni alan', de: 'Neues Feld' };
+const FIRST_LABELS = { date: { en: 'Date', tr: 'Tarih', de: 'Datum' }, tel: { en: 'Phone number', tr: 'Telefon numarası', de: 'Telefonnummer' } };
+const NEW_OPTIONS = { en: ['Option 1', 'Option 2'], tr: ['Seçenek 1', 'Seçenek 2'], de: ['Option 1', 'Option 2'] };
 const TICKET_ITEMS = [
-  { id: 'email', name: 'Email address', input: 'email', kind: 'email', required: true, label: { en: 'Your email address', tr: 'E-posta adresiniz' } },
-  { id: 'summary', name: 'Ticket summary', input: 'text', kind: 'summary', required: true, label: { en: 'Subject', tr: 'Konu' } },
-  { id: 'description', name: 'Ticket description', input: 'textarea', kind: 'description', label: { en: 'Message', tr: 'Mesajınız' } }
+  { id: 'email', name: 'Email address', input: 'email', kind: 'email', required: true, label: { en: 'Your email address', tr: 'E-posta adresiniz', de: 'Ihre E-Mail-Adresse' } },
+  { id: 'summary', name: 'Ticket summary', input: 'text', kind: 'summary', required: true, label: { en: 'Subject', tr: 'Konu', de: 'Betreff' } },
+  { id: 'description', name: 'Ticket description', input: 'textarea', kind: 'description', label: { en: 'Message', tr: 'Mesajınız', de: 'Nachricht' } }
 ];
 const BASIC_ITEMS = ['text', 'textarea', 'select', 'radio', 'multiselect', 'checkbox', 'number', 'date', 'tel']
   .map((input) => ({ id: input, name: inputLabel(input), input, kind: 'line', label: FIRST_LABELS[input] || NEW_LABEL }));
@@ -587,6 +587,8 @@ function labelControl(ed, field, m, p, title, index) {
     value: field.label,
     maxLength: LIMITS.label,
     path: p + '.label',
+    hint: field.target && field.target.kind === 'email'
+      ? 'On the direct link, YouTrack writes its own name for this box, "Email address", in the language of your YouTrack. Your label is behind the question mark next to it.' : '',
     onInput: (value) => {
       field.label = value;
       if (m.autoKey) field.key = uniqueKey(keyFromLabel(value), takenKeys(ed, field));

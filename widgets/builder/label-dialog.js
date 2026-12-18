@@ -73,7 +73,7 @@ function labelCost(facts, brief = false) {
   const names = facts.add.length ? h('ul', { class: 'hf-names' }, facts.add.map((name) => h('li', { text: name }))) : null;
   const points = [
     brief ? '' : 'Nobody sees these fields on tickets: the app empties them as soon as the answers are saved.',
-    'One name stays as it is, because YouTrack does not let anyone change it: "Email address".',
+    'One name cannot be yours: YouTrack itself writes "Email address" and the button "Send", in the language of your YouTrack. Your label for the address is behind the question mark next to it.',
     'The link then needs this app. Before you turn the app off or remove it, change back to YouTrack\'s names: without the app, new tickets from this link ' +
       'arrive without their answers.'
   ].filter(Boolean);

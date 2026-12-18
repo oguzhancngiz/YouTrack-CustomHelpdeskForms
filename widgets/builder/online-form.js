@@ -75,10 +75,12 @@ function restText(def, rest) {
   return esc(say(def, 'pageAlso')) + '\n\n' + items.join('\n');
 }
 
-/** Whether a label says the same as "Email address", the name that YouTrack gives the box. */
+/**
+ * Whether a label says the same as "Email address", the name that YouTrack gives the box. A label in another language does
+ * not: YouTrack writes its name in the language of the whole YouTrack, not in the one of the form.
+ */
 function isEmailName(label) {
-  const words = label.toLocaleLowerCase('tr').replace(/ı/g, 'i').replace(/[^a-zçğöşü]+/g, ' ').trim();
-  return /^(your )?e ?mail( address)?$/.test(words) || /^(e ?posta|mail)( adresi(niz)?)?$/.test(words);
+  return /^(your )?e ?mail( address)?$/.test(label.toLowerCase().replace(/[^a-z]+/g, ' ').trim());
 }
 
 // ------------------------------------------------------------------ the page

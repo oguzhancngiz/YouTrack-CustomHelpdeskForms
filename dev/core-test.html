@@ -181,6 +181,10 @@ async function run(M, P) {
     { key: 'email', label: 'E', input: 'email', required: true, target: { kind: 'email' } },
     { key: 's', label: 'S', input: 'text', required: true, target: { kind: 'summary' } },
     { key: 'amount', label: 'Tutar', input: 'number', target: { kind: 'line' } }] }).def;
+  eq('numbers de', ['1.500', '1.500,25', '12,5', '12.5', '1,500.5'].map((s) => C.parseNumber(s, 'de')), ['1500', '1500.25', '12.5', '12.5', null]);
+  const deNum = C.normalizeDefinition(Object.assign({}, numDef, { locale: 'de' })).def;
+  eq('de number and date shown as in German', [C.displayValue(deNum, deNum.fields[2], '2.750'), C.displayValue(deNum, { input: 'date' }, '2026-12-20'), C.displayValue(deNum, null, true)], ['2,750', '20.12.2026', 'Ja']);
+  eq('a new form in German', [C.newDefinition('de').title, C.newDefinition('de').locale, C.newDefinition('de').fields.map((f) => f.label)], ['Supportanfrage', 'de', ['Ihre E-Mail-Adresse', 'Betreff', 'Nachricht']]);
   eq('tr number value', C.validateSubmission(numDef, { email: 'a@b.co', s: 'x', amount: '1.500,5' }, {}).values.amount, '1500.5');
   // The envelope carries canonical numbers; the server reads them with { canonical: true }, not with the locale rules.
   const amountOf = (typed, options) => C.validateSubmission(numDef, { email: 'a@b.co', s: 'x', amount: typed }, options);
@@ -214,7 +218,11 @@ async function run(M, P) {
   eq('canonical en', ['1,500', '1500.25'].map((typed) => C.validateSubmission(def, Object.assign({}, good, { f: typed }), { canonical: true }).errors.map((e) => e.key + ':' + e.code).join()),
     ['f:number', '']);
   eq('canonical keeps the other checks', C.validateSubmission(def, r1.values, { strictKeys: true, canonical: true }), r1);
-  eq('message catalogue has the same keys in en and tr', Object.keys(C.MESSAGES.en).sort(), Object.keys(C.MESSAGES.tr).sort());
+  Object.keys(C.MESSAGES).forEach((loc) => {
+    const same = (text) => (text.match(/\{\w+\}/g) || []).sort();
+    eq('message catalogue: ' + loc + ' has the keys and the placeholders of en', Object.keys(C.MESSAGES[loc]).sort().map((id) => [id, same(C.MESSAGES[loc][id])]), Object.keys(C.MESSAGES.en).sort().map((id) => [id, same(C.MESSAGES.en[id])]));
+  });
+  eq('languages', [Object.keys(C.MESSAGES), ['de', 'DE', 'fr', '', null, 'constructor'].map(C.locale)], [['en', 'tr', 'de'], ['de', 'en', 'en', 'en', 'en', 'en']]);
   const ctor = C.normalizeDefinition({ title: 'C', fields: [
     { key: 'email', label: 'E', input: 'email', required: true, target: { kind: 'email' } },
     { key: 'constructor', label: 'Role', input: 'select', options: ['Constructor', '__proto__', 'toString'], required: true, target: { kind: 'summary' } }] });
@@ -305,10 +313,11 @@ async function run(M, P) {
   const typed = (value, locale, options) => check({ input: 'date', target: { kind: 'line' } }, value, options, locale);
   eq('dates as people type them: Turkish', ['24.12.2026', '24/12/2026', '5.6.2026', '2026-12-24', '2026.6.5', '32.12.2026', '12/24/2026', 'yarın', '24.12.26'].map((v) => typed(v, 'tr')),
     ['2026-12-24', '2026-12-24', '2026-06-05', '2026-12-24', '2026-06-05', 'date', 'date', 'date', 'date']);
+  eq('dates as people type them: German', ['24.12.2026', '5.6.2026', '2026-12-24', '12/24/2026'].map((v) => typed(v, 'de')), ['2026-12-24', '2026-06-05', '2026-12-24', 'date']);
   eq('dates as people type them: English', ['2026-12-24', '2026/6/5', '24/12/2026', '12/24/2026', '5/5/2026', '5/6/2026', '2026-02-30'].map((v) => typed(v, 'en')),
     ['2026-12-24', '2026-06-05', '2026-12-24', '2026-12-24', '2026-05-05', 'date', 'date']);
   eq('dates that were checked already are not read again', [typed('24.12.2026', 'tr', { canonical: true }), typed('2026-12-24', 'tr', { canonical: true })], ['date', '2026-12-24']);
-  eq('label field of a date', ['tr', 'en'].map((locale) => { const f = C.labelField({ locale }, { label: 'D', input: 'date', required: true, options: [], placeholder: '' }); return [f.title, f.type, f.hint]; }), [['D*', 'string', 'GG.AA.YYYY'], ['D*', 'string', 'YYYY-MM-DD']]);
+  eq('label field of a date', ['tr', 'en', 'de'].map((locale) => { const f = C.labelField({ locale }, { label: 'D', input: 'date', required: true, options: [], placeholder: '' }); return [f.title, f.type, f.hint]; }), [['D*', 'string', 'GG.AA.YYYY'], ['D*', 'string', 'YYYY-MM-DD'], ['D*', 'string', 'TT.MM.JJJJ']]);
   eq('a long text in a number field asks for a number', check({ input: 'number', target: { kind: 'line' } }, '9'.repeat(300)), 'number');
   eq('soft line breaks', C.cleanText('a\u2028b\u000Bc', 50, true), 'a\nb\nc');
 
@@ -454,7 +463,7 @@ async function run(M, P) {
   app.store.forms.f.carrier.page = null;
   eq('two updates at once run one after the other', [await Promise.all([P.updateEntry(app, 'f'), P.updateEntry(app, 'f')]), calls.splice(0)], [[true, false], ['carrier/page']]);
   const names = () => online.blocks.slice().sort((a, b) => a.ordinal - b.ordinal).map((b) => (b.text ? 'TEXT ' + b.text : b.fieldId ? site.find((x) => x.id === b.fieldId).title : b.type.replace('FeedbackBlock', '')) + (b.description ? ' (' + b.description + ')' : ''));
-  eq('label fields: the page has the labels only', names(), ['Email', 'Ad Soyad*', 'KVKK: okudum*', 'Tutar', 'Öncelik', 'City (Where you live)', 'SimilarEntities']);
+  eq('label fields: the page has the labels only', names(), ['Email (E-posta adresiniz)', 'Ad Soyad*', 'KVKK: okudum*', 'Tutar', 'Öncelik', 'City (Where you live)', 'SimilarEntities']);
   eq('label fields: text of the empty boxes', site.slice(-4).map((x) => [x.empty, x.hidden, x.isPublic]), [['\u2800', '4-5', false], ['Seçin…', '4-5', false], ['Örnek: 12,5', '4-5', false], ['Seçin…', '4-5', false]]);
   eq('label fields: nothing left to do', [current(), await P.updateEntry(app, 'f'), calls.splice(0)], [true, false, []]);
   eq('label fields: the record for the rule', Object.entries(app.store.forms.f.carrier.page.fields).map(([k, x]) => k + '=' + x.name + ':' + C.STAMP_RE.test(x.stamp)), ['s=' + label('Ad Soyad') + ':true', 'k=' + label('KVKK okudum') + ':true', 'n=' + label('Tutar', 2) + ':true', 'o=' + label('Öncelik', 2) + ':true']);
@@ -528,10 +537,10 @@ async function run(M, P) {
   app.api.projectFields = async () => site.filter((x) => x.isPublic !== false || x.id === '1-3');
   eq('label fields: private fields that the admin cannot see', [await P.updateEntry(app, 'f').then(() => '', (e) => /Read Issue Private Fields/.test(e.message)), calls.splice(0).filter((c) => /^attach/.test(c)).length], [true, 1]);
   app.api.projectFields = seen;
-  eq('email: the same words as YouTrack', ['Your email address', 'E-posta adresiniz', 'E-POSTA', 'Mail adresi', 'Work email', 'Kurumsal e-posta adresi'].map((label) => {
+  eq('email: a label that YouTrack\'s name does not say is in the help', ['Your email address', 'E-posta adresiniz', 'E-POSTA', 'Mail adresi', 'Work email', 'Ihre E-Mail-Adresse', 'E-Mail', 'Email address:'].map((label) => {
     const def = C.normalizeDefinition({ title: 'T', fields: [{ key: 'e', label, input: 'email', required: true, target: { kind: 'email' } }, small.fields[1]] }).def;
     return P.pageContent({ def, labels: true, history: [], carrier: {}, rev: 1 }, { blocks: [] }, site).blocks[0].description;
-  }), ['', '', '', '', 'Work email', 'Kurumsal e-posta adresi']);
+  }), ['', 'E-posta adresiniz', 'E-POSTA', 'Mail adresi', 'Work email', 'Ihre E-Mail-Adresse', '', '']);
 
   out.unshift(failed ? failed + ' FAILED' : 'ALL PASSED (' + out.length + ')');
   document.getElementById('out').textContent = out.join('\n');

@@ -232,7 +232,7 @@
   eq('plan: a field that the page cannot show', C.pagePlan(define([field('f', 'text', 'F', 'string')]), () => false).rest, ['f']);
   eq('page: summary and description', page({ def: define([MESSAGE]), s: ' Emma ', d: 'It *fails* @admin' }), { s: 'Emma', fields: {}, tags: [], text: 'It \\*fails\\* @\u200badmin' });
   eq('page: not filled by the builder yet', page({ def: define([]), page: null }), 'REFUSED This form is not available right now. Try again later.');
-  eq('page: of a form that is gone, in both languages and without a tag', page({ def: define([]), stamp: 'otherstamp12' }), 'REFUSED This form is no longer available. / Bu form artık kullanılmıyor.');
+  eq('page: of a form that is gone, in all languages and without a tag', page({ def: define([]), stamp: 'otherstamp12' }), 'REFUSED This form is no longer available. / Bu form artık kullanılmıyor. / Dieses Formular ist nicht mehr verfügbar.');
   eq('page: paused', page({ def: define([]), status: 'paused' }), 'REFUSED This form is not accepting requests right now.');
   const listSpec = { Kind: { type: 'enum[1]', values: ['A', 'B', 'C'] } };
   const listDef = (more) => define([field('k', 'select', 'Kind', 'enum[1]', Object.assign({ label: 'What is it?', options: ['A', 'B'] }, more))]);
@@ -349,7 +349,7 @@
     [{}, '**Type:** Order  \n**Number:** A-77']);
   const news = (locale, required) => C.normalizeDefinition({ title: 'T', locale, fields: [EMAIL, SUBJECT, { key: 'k', label: 'Newsletter', input: 'checkbox', required, target: { kind: 'tag', tag: { key: 'tagstamp1234', name: 'VIP' } } }] }).def;
   const tick = (name, locale, required) => { const r = page({ spec: { News: carry('k', 'enum[1]', 'Newsletter', { values: [name] }) }, def: news(locale, required), page: { rev: 1, boxes: ['email', 's', 'k'], more: false, fields: { k: { id: '5-1', name: 'x', stamp: 'labelstampkx' } } }, set: { News: { name } } }); return r.tags ? [r.tags.length, r.text] : r; };
-  eq('labels: a "No" in the other language is no tick', [tick('Hayır', 'en'), tick('No', 'tr'), tick('Yes', 'tr')], [[0, ''], [0, ''], [1, '']]);
+  eq('labels: a "No" in the other language is no tick', [tick('Hayır', 'en'), tick('No', 'tr'), tick('Yes', 'tr'), tick('Nein', 'de'), tick('Ja', 'de'), tick('Nein', 'en')], [[0, ''], [0, ''], [1, ''], [0, ''], [1, ''], [0, '']]);
   eq('labels: an unknown word in an optional checkbox is kept as text', tick('Maybe', 'en'), [0, '**Newsletter:** Maybe']);
   const dayDef = define([{ key: 'd', label: 'Day', input: 'date', target: { kind: 'line' } }]);
   const day = (value, type) => { const r = page({ spec: { Day: carry('d', type || 'string', 'Day') }, def: dayDef, page: { rev: 1, boxes: ['email', 's', 'd'], more: false, fields: { d: { id: '5-1', name: 'x', stamp: 'labelstampdx' } } }, set: { Day: value } }); return r.text || r; };
