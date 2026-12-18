@@ -1,0 +1,268 @@
+# Custom Helpdesk Forms – how the parts fit together
+
+YouTrack app (vendor Codeo). A project admin designs a form in YouTrack. Every custom form has a dedicated YouTrack online
+form behind it (the "carrier" in the code). People fill in the form without logging in, in two ways:
+
+- on YouTrack's own page of that online form, the **direct link** `{base}/form/{uuid}`. The builder gives the page the
+  title, texts and fields of the custom form (`online-form.js`). To show only the labels of the form there, it uses
+  **label fields** (`label-fields.js`, see below);
+- on the admin's own website, with an embed snippet or a standalone HTML page that the builder generates.
+
+The ticket is created through the online form either way, and the app's on-change rule turns it into the designed ticket:
+summary, description, custom fields and tags, after checking every value on the server.
+
+`form-core.js` is the single source of truth for the form model, validation, summary/description composition, the
+envelope and error tags. Read it first. Never duplicate its rules elsewhere: call it.
+
+## Verified on YouTrack 2026.3 (test instance, 2026-12-17 and 18)
+
+- `POST {base}/api/feedbackForms/{carrierUuid}/submit?fields=idReadable` with `multipart/form-data`, part
+  `feedbackForm` = JSON `{email, summary, description, fields: [], articleViews: [], captchaToken?}`, parts `files`
+  = attachments. JSON bodies get 415. Works without login (`credentials: 'omit'`), from any origin, and with
+  `mode: 'no-cors'` from an opaque (`Origin: null`) sandboxed iframe; the ticket is created even when the response
+  cannot be read. Success: `200 {"idReadable":"HELP-108"}`.
+- With CORS allowed for the page's origin the page can read the response. Without it, `fetch` in `cors` mode throws
+  `TypeError` **after the ticket was created** – never retry automatically on TypeError (duplicates).
+- A `workflow.check(false, msg)` in the rule returns `400 {"error":"bad_request","error_description": msg}` to the
+  submitter, and nothing is created. Missing summary: `400 invalid_properties`. Missing email: `400 "No reporter
+  provided"`. Disabled carrier: `404` for GET and submit. Carrier with CAPTCHA on: `captchaToken` required
+  (reCAPTCHA v2 checkbox; public key in `GET /api/feedbackForms/{uuid}?fields=form(useCaptcha,captchaPublicKey)`);
+  without keys configured, submit returns `500` with a text about reCAPTCHA.
+- Even rejected submissions create a REPORTER account for the email (YouTrack behaviour; CAPTCHA limits abuse).
+- In the rule: `issue.channel.name` and `issue.channel.extensionProperties` work; `channel.id/uuid` do not exist;
+  `issue.attachments` is empty when the rule runs at creation (attachments cannot be required server-side);
+  `ctx.currentUser` is the reporter account; `projectField.typeName` gives the type id (`enum[1]`, …);
+  `findValueByName`, `issue.tag(tag)`, `Tag.findByExtensionProperties` work; date fields get epoch ms.
+- `integer` fields hold 32 bits: a larger number is stored as another one, without an error (2147483648 becomes
+  -2147483648). The page refuses it; the rule keeps it in the description.
+- The SLA policies of a helpdesk project set or clear `First Reply`, `Next Reply` and `Resolution Time` (type `date and
+  time`, names fixed in the generated workflow) on every new ticket, so they cannot be targets (`isSlaField`).
+- A project field that must not be empty and has no default does not stop a ticket from an online form (`Assignee` of the
+  test project stays empty), so the builder only gives a hint.
+- YouTrack refuses to write a custom field that its condition hides. `projectField.isVisibleInIssue(issue)` depends only
+  on that condition; REST gives it as `condition(showForNullValue,field(field(name)),values(name))`.
+- YouTrack removes square brackets from `workflow.check` messages, so rule errors are written
+  `HF:<code>:<key,key> <message>` (no brackets); `FormCore.parseError` reads both forms.
+- Markdown: a backslash before `@` does **not** stop YouTrack from turning `@login` into a mention (it links and can
+  notify the user). `FormCore.escapeMarkdown` puts a zero-width space after an `@` that could start a mention
+  (verified: no link); email addresses stay as they are. Customer text must always go through `markdownValue`,
+  `escapeMultiline` (both write web addresses as `<…>`) or `escapeMarkdown`,
+  including the readable part the runtime sends before the envelope.
+- Project extension property of 4 MB is stored and read back fine.
+- YouTrack serves app files without login (`/api/appResources/{appId}/...`), normally with a CSP `sandbox`, but a `304`
+  answer comes with another policy, so a page from the browser's cache runs unsandboxed. Do not build public pages on it.
+- `TextFeedbackBlock.text` of an online form is Markdown without HTML. App widgets cannot be embedded there.
+- YouTrack's page names its boxes itself: "Email address", "Summary", "Description", and for a custom field its localized
+  name or name. The box for files has no name. Nothing in a block changes that; `description` of a block is a hint next to the name.
+- `POST .../feedbackForms/{formId}` with `{title, confirmationText, blocks: [...]}` replaces all blocks; blocks with an
+  `id` are kept, and an unknown `id` is dropped without an error. A `CustomFieldFeedbackBlock` needs
+  `projectField: {id, $type}`. User fields are refused.
+- The Summary and Description blocks are not needed: a request without them is accepted, with or without a summary.
+- With a block for a project field that must not be empty and has no default, YouTrack refuses every request that leaves
+  the field empty, also one from a website (`400 {"error": "Field required"}`); see `boxProblem`.
+- A conditional field shows on the page only when the field of its condition is there, too, and has the right value.
+- The page shows the text of `workflow.check` as it is, sends custom fields as `fields`, takes the reporter from the login
+  when there is one (it then hides the email box), and preselects the default values of the project.
+- `submit` also stores `fields` entries for project fields that are not on the online form, so a request made by hand can
+  fill any of them. The rule must not trust a field because the page does not have it.
+- A private field (`isPublic: false`) and a field with `visibleToGroups` still have their boxes on the page, for visitors
+  and for signed-in users outside the group. Their values arrive, the rule reads and empties them, and the ticket does
+  not show a `visibleToGroups` field to anyone else, also not in its history (`POST admin/projects/{id}/customFields/{id}`
+  with `{$type, visibleToGroups: [{id}]}`; undocumented).
+- Custom fields: the name (any case) must be unique together with the type in the whole YouTrack
+  (`400 {"error": "must-be-unique"}`), and may not contain ":". `localizedName` takes anything, also twice. YouTrack
+  shows it wherever it is set. `emptyFieldText` may not be null or blank; U+2800 is accepted and looks empty.
+- `POST admin/customFieldSettings/bundles/enum/{id}` with `values` replaces the set: values left out are removed, `ordinal`
+  gives the order.
+- Extension properties work on `ProjectCustomField`, in HTTP handlers and in the rule.
+- The page sends a date as `yyyy-MM-dd` and a date and time as a number (read in its code).
+- HTTP handlers: the platform enforces an endpoint's `permissions` (403 for guest). Endpoints without `permissions`
+  are callable by the guest account where guest is not banned – every endpoint here declares `UPDATE_PROJECT`.
+- `HELPDESK_CHANNEL` widget = a card in Project settings > Channels, next to Email and Online Forms; it opens the
+  widget in the settings page. `host.fetchYouTrack` there runs as the admin (admin REST works, no extra approval for
+  GET; mutating requests may show a confirmation prompt unless approved via `youTrackApiAllowedEndpoints`).
+- Admin REST used by the builder (undocumented but used by YouTrack's own UI):
+  `GET  admin/projects/{projectId}/plugins/helpDeskSettings/feedbackForms?fields=id,uuid,title,disabled,useCaptcha,allowedOrigins,blocks(id,$type,ordinal,required,projectField(id,field(name)))&$top=-1`
+  `POST admin/projects/{projectId}/plugins/helpDeskSettings/feedbackForms?fields=id,uuid,title` body `{title}` → empty form
+  `POST .../feedbackForms/{formId}/blocks?fields=id,$type` body `{$type, ordinal}` for `EmailFeedbackBlock`,
+  `SummaryFeedbackBlock`, `DescriptionFeedbackBlock`, `AttachmentsFeedbackBlock`
+  `POST .../feedbackForms/{formId}?fields=id,disabled,useCaptcha,allowedOrigins` body `{disabled}` / `{useCaptcha}` / `{allowedOrigins: [..]}`
+  Documented REST: `admin/projects/{id}/customFields?fields=id,canBeEmpty,field(id,name,fieldType(id)),bundle(values(name,archived))`,
+  `tags?fields=id,name,owner(login,name),visibleFor(name),readSharingSettings(permittedGroups(name),permittedUsers(login))&$top=-1`,
+  `users/me?fields=email`, `DELETE issues/{id}`.
+
+## Extension properties (entity-extensions.json)
+
+| Entity | Property | Content |
+| --- | --- | --- |
+| Project | `hfStore` | JSON of the store (`FormCore.normalizeStore`) |
+| FeedbackForm | `hfCarrier` | the carrier stamp (`form.carrier.stamp`, random 24 chars) |
+| ProjectCustomField | `hfLabel` | the stamp of a label field (`Page.fields[key].stamp`, random 24 chars) |
+| Tag | `hfTag` | the tag stamp (random 24 chars) |
+
+Store (`hfStore`) = `{ v, rev, forms: { [formKey]: Form }, pending: { [formKey]: { nonce, expires } }, last }`, with
+`Form.carrier = { uuid, formId, title, stamp, bound, boundAt, setupIssue, page, other }` (all normalized by form-core).
+`page = { rev, boxes: [field key], more, fields: { [field key]: { id, name, stamp } }, own: { [field key]: name } }` or null:
+what YouTrack's page shows now. `fields` are the label fields, `own` names the custom field whose box a field has instead
+("Saved to" may be another one by now). Requests from that page are checked against version `rev`, so a page that could not
+be updated keeps working.
+`other` is the page that an update is about to show, and afterwards the one before it: the rule takes the one whose boxes
+hold the answers (`usedPage`), and tries a newer `other` before it refuses a request, so a request gets through at every
+moment of an update and from pages that were opened earlier. `last` has the last version of every deleted form: a form with
+the same key, new or from a backup, goes on counting, so that old website code does not fit by accident.
+
+## Label fields
+
+YouTrack writes the name of a project field next to its box, and the names "Summary" and "Description" cannot be changed.
+For a form with `labels: true`, every field except the email address therefore gets a label field: a custom field of the
+project whose `localizedName` is the label (with "*" when required). `FormCore.labelField` says what it must look like,
+`labelPlan` compares that with the project. A field that is saved to a project field which already looks the same keeps the
+box of that one (`ownBox`).
+
+- They only carry answers. The rule reads them by their stamp (`takeAnswers`), checks the answers like any other, saves them
+  where the form says, and empties **all** label fields of the project on every request. Answers that the version does not
+  ask for go to the description. A website request with a label field was made by hand and is refused. The default value
+  that a project may have for a label field is in every new ticket, so it counts only on a page that shows the field.
+- They are optional, private and visible only to a group without members ("HELP form labels (keep empty)"), so nobody sees
+  them in tickets.
+- Names: "Full name (HELP form label)", "… 2" when that is taken (`LABEL_NAME_RE`). The backend gives a stamp only to fields
+  with such a name.
+- A label field on a page keeps its question: people may have the page open. Only "*", the choices and the placeholder
+  change in place; for other words the app takes a label field that no page uses, or makes one. Forms with the same question
+  share a field, and a field that another project uses is never changed.
+- Fields are never deleted. They are empty, so an admin can remove them in Project settings > Custom Fields.
+- Tickets from an online form without a stamp (a copy made in YouTrack) keep their answers: `keepAnswers` writes them into
+  the description. Without the app they stay in the hidden fields, so the builder says to change back before removing it.
+- Measured live: a form that the builder published with two existing label fields asked for approval four times (two names,
+  the online form, its fields), its page showed "Email address" and the two labels, and the ticket and its history had only
+  the fields where the answers belong.
+- `POST groups` is not declared in the manifest on purpose: an approval would also cover changes to other groups.
+
+## Backend endpoints (backend.js, scope `project`, all `permissions: ['UPDATE_PROJECT']`)
+
+Call from the widget with `host.fetchApp('backend/<path>', { scope: true, method, body, query })`.
+When "Saved to" of a field changes to another custom field or tag, the older versions with the same key and target follow
+(`retargetHistory`) when the label is the same or the target was only renamed, so that pages with older code write to the
+repaired target. Errors with `soft: true` come from rules that older forms may break: they stop a changed form, but not
+an import. Imported targets get the field id `0-0` (ids differ between YouTrack sites) until the form is saved again.
+Every write takes `rev` (the store revision the widget last saw) and answers `409 { error: 'conflict', store }`
+when it is stale. Every answer that changes the store returns `{ store }` (normalized, with `rev`).
+
+| Method | Path | Body / query | Does |
+| --- | --- | --- | --- |
+| GET | `store` | – | `{ store, now, project: { id, key, name } }` |
+| POST | `form/save` | `{ rev, key?, def, origins?, pageUrl? }` → `{ store, key }` | `pageUrl` is the address of the admin's own page: `cleanPageUrl` (http/https) or `''` to remove it; left out, the stored one stays. Not part of backups. Validates with `normalizeDefinition`; errors → `400 { error: 'invalid', errors }`. A changed definition is also refused when the project cannot store it (`projectProblems`: field gone, type that the input cannot fill, list values the field does not have); tags that are gone and archived values are only returned as `warnings`. New form when `key` is empty (key derived from title, unique). When what the page shows (`publicDefinition`) differs, `form.rev++` and the previous def goes to `history` (max `LIMITS.history`; the version that YouTrack's page shows is never dropped); other changes apply to the current version. An unchanged `def` (domains, page address) is always accepted. |
+| POST | `form/status` | `{ rev, key, status: 'live'\|'paused' }` | Pauses or resumes. |
+| POST | `form/delete` | `{ rev, key }` | Removes the form and its pending bind. The carrier keeps its stamp, so that it refuses what still arrives through it. |
+| POST | `form/labels` | `{ rev, key, labels }` | Whether the direct link shows only the labels of the form. |
+| POST | `form/retire-history` | `{ rev, key }` | Empties `history`, so only the current version is accepted. Refused while YouTrack's page shows another version. |
+| POST | `carrier/prepare` | `{ rev, key, uuid, formId, title }` | Records the carrier (bound: false), keeps or creates `stamp`, creates `pending[key] = { nonce, expires: now + 15 min }`. Returns `{ store, nonce }`. |
+| GET | `carrier/status` | `?key=` | `{ bound, boundAt, setupIssue }` |
+| POST | `carrier/page` | `{ rev, key, uuid, page, next? }` | Records what YouTrack's page shows and stamps its label fields. `next: true`: the widget is about to change the page (stored as `other`). Refused when `page.rev` or a key in `boxes` is unknown, a field has no label field name, or `uuid` is not the connected online form. |
+| POST | `carrier/forget-setup` | `{ rev, key }` | Clears `setupIssue` after the widget deleted that ticket. |
+| POST | `tag/stamp` | `{ name, ownerLogin }` | Finds the tag by name (and owner), stamps it (keeps an existing stamp). Returns `{ key, name }`. |
+| POST | `import` | `{ rev, keepHistory?, forms: { [key]: { def, rev?, history?, status, origins } } }` | Restores definitions from an export (carriers must be connected again). Older versions (`history`) are stored only when `keepHistory === true` and only for new keys; each entry must pass `normalizeDefinition`, have an integer `rev` in 1..`rev`-1 and not repeat a `rev`, or it is dropped. |
+
+## Intake rule (intake.js)
+
+Guard: `issue.becomesReported` and (the channel has an `hfCarrier` stamp, the description contains the envelope fence, or a
+label field has a value). Action:
+
+1. Channel without stamp, envelope with `bind`: when `store.pending[f].nonce === bind` and not expired, stamp the
+   channel with `store.forms[f].carrier.stamp`, set `carrier.bound = true`, `boundAt`, `setupIssue = issue.id`,
+   delete `pending[f]`, write the store, set summary "Custom Helpdesk Forms: online form connected (you can delete this
+   ticket)". Never reject. Any other unstamped ticket: only `keepAnswers`.
+2. Stamped channel: find the form whose `carrier.stamp` matches → else reject `unknown`. Envelope missing → a request from
+   YouTrack's page, see 4; unreadable or `f` ≠ form key → `bad`; paused → `paused`; revision not current or in history →
+   `old`; honeypot filled → `spam`; `t < LIMITS.minFillMs` → `tooFast`; `validateSubmission(def, d, {strictKeys, canonical})`
+   errors → `required` (any required-type error) or `invalid`, with the field keys. Only what the customer sent is a
+   reason to refuse; a project that changed never is.
+3. Apply: summary (`composeSummary`), custom fields, tags, presets, description (`composeDescription`, plus a line for
+   every value that its target did not take). `writeFields` writes customer values and fixed values in up to four
+   passes, because a field can depend on another one (condition, filtered values); the live type of the field decides
+   how a value is written (`inputWrites`, `presetFits`). What goes into the description instead: the field is gone,
+   hidden or of a type that does not take the value; a list value that no longer exists (the others are written); a
+   number outside 32 bits for `integer`; a number whose digits the field does not show (also leading zeros); the time of a
+   date that went into a `date` field; a value for an SLA field; a typed email address that differs from
+   `issue.reporter.email`. Fixed values that fail are only logged, because customers
+   can read the description. Fields are found by name, never by id, and the builder matches them the same way
+   (`findTargetField` in model.js). `displayValue`: Turkish forms show numbers with a decimal comma and dates as
+   20.12.2026; English forms show the stored form.
+   Error texts: `FormCore.formatError(code, keys, FormCore.t(def.locale, 'srv…'))`.
+4. YouTrack's page (`intakePage`): without `carrier.page` → `unavailable`; a stamp that no form has → `srvGone` in both
+   languages (the form was deleted or has another link now). The values come from the label fields (read as
+   people type them: "1.500,5" in Turkish), the summary, the description and the custom fields that YouTrack already
+   filled (`readBox`), and pass `validateSubmission` like the others. Not
+   checked: the email address (YouTrack took the reporter from it), a field that its condition hides, the project's default
+   value of a list, which nobody chose, and a list whose values in the project are no longer those of the form. A choice that
+   the list of a label field has and the form does not, and the answer of a label field whose type was changed, go into the
+   description. Fields without a box (`rest`) were
+   asked for above the description box: their answers stay in the description, and the box must not be empty when one of
+   them is required. Refusals are plain text without the `HF:` tag.
+
+## Form runtime (widgets/builder/form-runtime.js)
+
+`function hfRunForm(Core, config, mount)` – self-contained (uses only its arguments and browser globals). The builder
+inlines `(${FormCore.factory})()` and `${hfRunForm}` into the generated snippet/page, so neither may reference
+anything outside itself. `config`:
+
+```
+{ v: 1, base: 'https://example.youtrack.cloud', carrier: '<uuid>', form: '<formKey>', rev: 3,
+  def: FormCore.publicDefinition(def), captchaSiteKey: '' | '<key>', cors: true | false, preview: false }
+```
+
+Behaviour: renders into a Shadow DOM under `mount`; labels, help, required `*` plus legend
+(`requiredLegend`); errors shown on blur and on submit, error summary with links at the top, focus to the summary;
+Send works through `click` and `submit` (a sandboxed frame without `allow-forms` gets no `submit`); it is never disabled (shows `sending` while busy and ignores double clicks); honeypot input hidden from
+people, screen readers and password managers (random name `hf-` + 8 characters, label `leaveEmpty`, clipped in place so
+right-to-left pages get no extra scrolling); `t` = ms since render; the send waits until `LIMITS.minFillMs` + 250 ms after
+render and the request (files included) is taken at the click; number and integer inputs have no `inputmode`; sessionStorage draft per form key and rev (cleared after success);
+attachments when enabled (max files, 10 MB each, checked before sending); reCAPTCHA v2 when `captchaSiteKey`.
+Submit: builds `values` via `Core.validateSubmission`, `summary` via `composeSummary`, `description` =
+`composeDescription(def, values, null)` + `\n\n` + `encodeEnvelope({v:1,f,r,d:values,t,h})`, email from the email
+field. `cors: true` → `mode: 'cors'`, read the answer: 200 → success (show `successId` when `idReadable`); 400 with
+`parseError` → mark fields from `keys`, show message; 400 `No reporter provided` → the email field; other 400 → `server`; 403 mentioning attachments → `filesRefused` (the file input is emptied and marked); 404 →
+`unavailable`; 500 mentioning
+reCAPTCHA → `captchaSetup`; TypeError → `unconfirmed` (do not retry). `cors: false` → `mode: 'no-cors'`, opaque
+answer → `sentUnconfirmed` in a neutral box (class `hf-unconfirmed`), without id and without the form's own
+`successMessage`: the answer may also be a rejection. `preview: true` → never sends; shows what would be sent.
+All text through `Core.t(def.locale, ...)`; all DOM text via `textContent` (never innerHTML with data).
+
+A text that is longer than its maximum is an error, never cut (no `maxlength` attribute).
+
+## Builder widget (widgets/builder/, HELPDESK_CHANNEL, permissions UPDATE_PROJECT)
+
+Plain HTML/CSS/JS ES modules, no build step, no CDN, Ring UI look via bundled `ring-variables.css`, follows the
+YouTrack theme (body class `ring-ui-theme-dark` / computed background), system font. English UI text (shipped product).
+All user text via `textContent`.
+
+- `view-list.js`: the forms with their state and direct link, backup export and import.
+- `view-editor.js`, `editor-fields.js`, `editor-presets.js`: settings, one row per field (Edit opens it in place; drag, arrows,
+  remove with Undo), everything that can be added at the left of the rows (below them in a very narrow frame), fixed values
+  and tags, live preview using the runtime with `preview: true`, Save with the error summary from `normalizeDefinition` and
+  `projectErrors`, which compares the form with the project's present fields. Saving also updates the direct link.
+- `view-publish.js`, `publish-carrier.js`: the direct link. One button adds the label fields, creates the online form, connects
+  it with a setup ticket (no-cors submit, then polling `carrier/status`) and fills it. What keeps the link from working
+  is said next to it with the button that repairs it. Optional: the form on the admin's website (domains →
+  `allowedOrigins`, embed code, standalone page), CAPTCHA, another online form, only the latest version.
+- `online-form.js` fills YouTrack's page: one box for the email address, the summary, the description and every custom field
+  that can have one (`FormCore.pagePlan`, `boxProblem`), or the boxes of the label fields. Without label fields the labels
+  stand above the boxes as texts, and fields without a box are listed above the description box. The title, texts, fields
+  and the message after sending of the online form belong to the app: changes made in Online Forms are replaced (suggested
+  articles and the customer group stay).
+- `label-fields.js`, `label-dialog.js`: the label fields, and what the admin reads and chooses about them.
+
+Several admins and several tabs: the store is read again at every change of the view and before a link is updated
+(`updateEntry`, `makeLabelFields`), so a tab that stayed open never puts an older version online. Writes to the store go
+one after the other (`write` in `api.js`), and so do updates of links (`inTurn` in `label-fields.js`); `updatesRunning`
+says whether a link may only look outdated.
+
+YouTrack asks the admin to approve the widget's changes at the top of the frame, in place of the app. `showQuestion` and, for
+several requests in a row, `holdQuestions` in `ui.js` bring that into view; `scrollTo` explains how a frame scrolls the
+YouTrack page.
+
+## Tests
+
+Tests: `dev/core-test.html` (shared rules), `dev/server-test.html` (intake.js and backend.js with stand-ins for the
+scripting API), `dev/runtime-harness` (the form that people fill in), `dev/ui-test.py` (the builder on a simulated YouTrack,
+`dev/fake-host.js`, with real mouse and keyboard events).

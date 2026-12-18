@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 620" width="1200" height="620" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif"><title id="t">How Custom Helpdesk Forms works</title><desc id="d">People fill in your form through a direct link or on your website. The app checks the required answers, the values and the version of the form in YouTrack. Then each answer is saved where you chose: the full name as the summary, the message as the description, the urgency as the priority, the email address as the reporter. If something is missing, no ticket is created and the form says what to fill in.</desc>
+<rect x="1" y="1" width="1198" height="618" rx="14" fill="#fff" stroke="#d1d9e0" stroke-width="1.5"/>
+<text x="215" y="46" font-size="21" font-weight="600" fill="#1f2328" text-anchor="middle">People fill in your form</text>
+<text x="600" y="46" font-size="21" font-weight="600" fill="#1f2328" text-anchor="middle">The app checks it in YouTrack</text>
+<text x="985" y="46" font-size="21" font-weight="600" fill="#1f2328" text-anchor="middle">Your agents get a ticket</text>
+<rect x="40" y="72" width="350" height="408" rx="12" fill="#f6f8fa" stroke="#d1d9e0" stroke-width="1.5"/>
+<text x="64" y="110" font-size="22" font-weight="700" fill="#1f2328" text-anchor="start">Support request</text>
+<text x="64" y="142" font-size="18" font-weight="600" fill="#1f2328">Full name<tspan fill="#c9252d"> *</tspan></text>
+<rect x="64" y="152" width="302" height="40" rx="6" fill="#fff" stroke="#d1d9e0" stroke-width="1.5"/>
+<text x="78" y="178" font-size="18" font-weight="400" fill="#59636e" text-anchor="start">Emma Miller</text>
+<text x="64" y="226" font-size="18" font-weight="600" fill="#1f2328">How urgent is it?<tspan fill="#c9252d"> *</tspan></text>
+<rect x="64" y="236" width="302" height="40" rx="6" fill="#fff" stroke="#d1d9e0" stroke-width="1.5"/>
+<text x="78" y="262" font-size="18" font-weight="400" fill="#59636e" text-anchor="start">Critical</text>
+<path d="M338 252l7 7 7-7" fill="none" stroke="#59636e" stroke-width="2"/>
+<text x="64" y="310" font-size="18" font-weight="600" fill="#1f2328">Message</text>
+<rect x="64" y="320" width="302" height="40" rx="6" fill="#fff" stroke="#d1d9e0" stroke-width="1.5"/>
+<text x="78" y="346" font-size="18" font-weight="400" fill="#59636e" text-anchor="start">I cannot sign in.</text>
+<text x="64" y="394" font-size="18" font-weight="600" fill="#1f2328">Email address<tspan fill="#c9252d"> *</tspan></text>
+<rect x="64" y="404" width="302" height="40" rx="6" fill="#fff" stroke="#d1d9e0" stroke-width="1.5"/>
+<text x="78" y="430" font-size="18" font-weight="400" fill="#59636e" text-anchor="start">emma@example.com</text>
+<rect x="40" y="506" width="165" height="44" rx="22" fill="#fff" stroke="#0877a6" stroke-width="2"/>
+<text x="122.5" y="534" font-size="18" font-weight="600" fill="#0877a6" text-anchor="middle">Direct link</text>
+<rect x="225" y="506" width="165" height="44" rx="22" fill="#fff" stroke="#0877a6" stroke-width="2"/>
+<text x="307.5" y="534" font-size="18" font-weight="600" fill="#0877a6" text-anchor="middle">Your website</text>
+<text x="215.0" y="584" font-size="17" font-weight="400" fill="#59636e" text-anchor="middle">No YouTrack account needed</text>
+<rect x="470" y="152" width="260" height="248" rx="12" fill="#0877a6" stroke="#0877a6" stroke-width="1.5"/>
+<text x="600.0" y="194" font-size="20" font-weight="700" fill="#fff" text-anchor="middle">Custom Helpdesk Forms</text>
+<path d="M500 240l7 7 13-14" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="532" y="246" font-size="19" font-weight="400" fill="#fff" text-anchor="start">Required answers</text>
+<path d="M500 284l7 7 13-14" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="532" y="290" font-size="19" font-weight="400" fill="#fff" text-anchor="start">Values and choices</text>
+<path d="M500 328l7 7 13-14" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="532" y="334" font-size="19" font-weight="400" fill="#fff" text-anchor="start">Version of the form</text>
+<rect x="810" y="72" width="350" height="408" rx="12" fill="#fff" stroke="#d1d9e0" stroke-width="1.5"/>
+<text x="844" y="110" font-size="18" font-weight="600" fill="#0877a6" text-anchor="start">HELP-42</text>
+<text x="844" y="150" font-size="17" font-weight="400" fill="#59636e" text-anchor="start">Summary</text>
+<text x="844" y="179" font-size="20" font-weight="600" fill="#1f2328" text-anchor="start">Emma Miller</text>
+<path d="M844 198H1136" stroke="#d1d9e0" stroke-width="1.5"/>
+<text x="844" y="234" font-size="17" font-weight="400" fill="#59636e" text-anchor="start">Description</text>
+<text x="844" y="263" font-size="20" font-weight="400" fill="#1f2328" text-anchor="start">I cannot sign in.</text>
+<path d="M844 282H1136" stroke="#d1d9e0" stroke-width="1.5"/>
+<text x="844" y="318" font-size="17" font-weight="400" fill="#59636e" text-anchor="start">Priority</text>
+<text x="844" y="347" font-size="20" font-weight="600" fill="#1f2328" text-anchor="start">Critical</text>
+<path d="M844 366H1136" stroke="#d1d9e0" stroke-width="1.5"/>
+<text x="844" y="402" font-size="17" font-weight="400" fill="#59636e" text-anchor="start">Reporter</text>
+<text x="844" y="431" font-size="20" font-weight="600" fill="#1f2328" text-anchor="start">emma@example.com</text>
+<text x="985.0" y="534" font-size="18" font-weight="600" fill="#1f2328" text-anchor="middle">Each answer is saved</text>
+<text x="985.0" y="560" font-size="18" font-weight="600" fill="#1f2328" text-anchor="middle">where you choose</text>
+<path d="M390 172C432 172 428 204 470 204" fill="none" stroke="#0877a6" stroke-width="2.5"/>
+<path d="M730 204C772 204 764 158 810 158" fill="none" stroke="#0877a6" stroke-width="2.5"/>
+<path d="M390 256C432 256 428 252 470 252" fill="none" stroke="#0877a6" stroke-width="2.5"/>
+<path d="M730 252C772 252 764 326 810 326" fill="none" stroke="#0877a6" stroke-width="2.5"/>
+<path d="M390 340C432 340 428 300 470 300" fill="none" stroke="#0877a6" stroke-width="2.5"/>
+<path d="M730 300C772 300 764 242 810 242" fill="none" stroke="#0877a6" stroke-width="2.5"/>
+<path d="M390 424C432 424 428 348 470 348" fill="none" stroke="#0877a6" stroke-width="2.5"/>
+<path d="M730 348C772 348 764 410 810 410" fill="none" stroke="#0877a6" stroke-width="2.5"/>
+<circle cx="390" cy="172" r="14" fill="#0877a6"/>
+<text x="390" y="178" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">1</text>
+<circle cx="810" cy="158" r="14" fill="#0877a6"/>
+<text x="810" y="164" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">1</text>
+<circle cx="390" cy="256" r="14" fill="#0877a6"/>
+<text x="390" y="262" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">2</text>
+<circle cx="810" cy="326" r="14" fill="#0877a6"/>
+<text x="810" y="332" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">2</text>
+<circle cx="390" cy="340" r="14" fill="#0877a6"/>
+<text x="390" y="346" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">3</text>
+<circle cx="810" cy="242" r="14" fill="#0877a6"/>
+<text x="810" y="248" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">3</text>
+<circle cx="390" cy="424" r="14" fill="#0877a6"/>
+<text x="390" y="430" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">4</text>
+<circle cx="810" cy="410" r="14" fill="#0877a6"/>
+<text x="810" y="416" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">4</text>
+<path d="M600.0 400v46" stroke="#c9252d" stroke-width="2.5" stroke-dasharray="7 6"/>
+<path d="M592.0 440l8 10 8-10z" fill="#c9252d"/>
+<rect x="450" y="454" width="300" height="118" rx="12" fill="#fff5f5" stroke="#c9252d" stroke-width="1.5"/>
+<text x="600.0" y="490" font-size="18" font-weight="700" fill="#1f2328" text-anchor="middle">Something is missing?</text>
+<text x="600.0" y="518" font-size="18" font-weight="400" fill="#1f2328" text-anchor="middle">No ticket is created, and the form</text>
+<text x="600.0" y="546" font-size="18" font-weight="400" fill="#1f2328" text-anchor="middle">says what to fill in.</text>
+</svg>

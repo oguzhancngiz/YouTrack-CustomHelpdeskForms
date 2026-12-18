@@ -1,0 +1,36 @@
+<p>Custom Helpdesk Forms needs YouTrack 2026.3 or later and a helpdesk project. An administrator installs it once. After that, project admins build forms in the settings of their helpdesk project.</p>
+<h3>Set up (administrators)</h3>
+<ol>
+<li><b>Install the app.</b> Click <b>Install</b> on this page and enter the address of your YouTrack, or go to <b>Administration &gt; Apps</b> in YouTrack and click <b>Add app</b>.</li>
+<li><b>Attach it to your helpdesk projects.</b> In <b>Administration &gt; Apps</b>, open <b>Custom Helpdesk Forms</b>, go to <b>Projects</b> and click <b>Manage projects</b>. Select the helpdesk projects that should have custom forms.</li>
+<li><b>Approve the app's requests (optional).</b> The app creates and updates online forms and custom fields with the rights of the project admin who uses it, and YouTrack asks that person to approve each kind of change. To approve them for everyone, open the <b>Access</b> tab of the app and approve the entries under <b>Allowed API Endpoints</b>.</li>
+</ol>
+<h3>Your first form (project admins)</h3>
+<ol start="4">
+<li><b>Open the builder.</b> In your helpdesk project, go to <b>Project settings &gt; Channels</b> and open <b>Custom forms</b>. Click <b>New form</b>. You need the <b>Update Project</b> permission, and <b>Read Issue Private Fields</b> to publish a form that shows only your labels.</li>
+<li><b>Name the form.</b> Type a title and choose the language of the texts that the form adds itself, for example error messages: English or Turkish. A new form starts with an email address, a subject and a message.</li>
+<li><b>Change the fields.</b> Click <b>Edit</b> on a field and type your own label, for example "Full name" instead of "Subject". <b>Saved to</b> decides where the answer goes: the ticket summary, the ticket description, a project field, a tag, or a line in the description. Turn on <b>Required</b> for answers that you must have.</li>
+<li><b>Add fields.</b> Use the buttons under <b>Add to form</b>: basic fields such as a dropdown list or a date, or the custom fields of your project. Drag a field by its handle, or use the arrows, to move it. The preview shows the form as you build it.</li>
+<li><b>Publish the form.</b> Click <b>Save and publish…</b>. Choose what people see on the direct link: <b>Only my labels</b>, or your labels together with YouTrack's names. Then click <b>Publish</b>. YouTrack may ask you, at the top of the page, to approve the changes. With <b>Approve and don't ask again</b> it asks once for each kind of change.</li>
+<li><b>Share the link.</b> Click <b>Copy link</b>. Anyone who has the link can fill in the form, without a YouTrack account. To see the page as your customers do, open the link in a private window.</li>
+</ol>
+<h3>Everyday tasks</h3>
+<ul>
+<li><b>Change a form:</b> open it, change it and click <b>Save changes</b>. The direct link stays the same and shows the new version.</li>
+<li><b>Put the form on your website:</b> open <b>Share</b>, then <b>Show the form on your own website</b>. Enter the domain of your website, click <b>Allow website</b>, then <b>Copy code</b>, and paste the code into your page. <b>Download as a web page</b> gives you a complete page instead. After you change the form, paste the new code; pages with the earlier code keep working.</li>
+<li><b>Give every ticket the same values:</b> in the editor, open <b>Values every ticket gets</b> and add fixed values for project fields, or tags. Customers do not see them.</li>
+<li><b>Protect a form against spam:</b> open <b>Share</b>, then <b>Spam protection (CAPTCHA)</b>, and click <b>Turn on CAPTCHA</b>. YouTrack needs Google reCAPTCHA keys for this.</li>
+<li><b>Stop new requests for a while:</b> click <b>Pause</b> in the list of forms, and <b>Resume</b> later.</li>
+<li><b>Back up your forms:</b> click <b>Export backup</b> below the list. <b>Import backup</b> brings the forms into the same or another project. A backup has no links: publish the imported forms to get new ones.</li>
+<li><b>Delete a form:</b> click <b>Delete</b>. Its link is turned off. Tickets that customers already sent stay in the project.</li>
+</ul>
+<h3>When something does not work</h3>
+<ul>
+<li><b>"Not working" or a yellow notice in the list:</b> the notice says what is wrong, for example that somebody turned off or deleted the online form, and has the button that repairs it.</li>
+<li><b>"The project changed, so some answers are not saved where you chose":</b> somebody renamed or removed a project field or one of its values. Tickets still arrive, with these answers in the description. Click <b>Fix this form</b>.</li>
+<li><b>The link still shows an earlier version:</b> a request was not approved. Click <b>Update direct link</b> and approve it.</li>
+</ul>
+<h3>Before you remove the app</h3>
+<p>Turn off the links first, because they work only with the app. Open <b>Share</b> for every published form and either click <b>Change</b> to go back to YouTrack's names, or delete the form. Without the app, tickets from a link that shows only your labels arrive without their answers: the answers stay in custom fields that nobody sees.</p>
+<p>If the app is already gone, no answer is lost. Go to <b>Project settings &gt; Custom Fields</b>, select the fields whose names end with "form label)", and clear <b>Visible to</b> in their advanced settings. The answers then show on these tickets.</p>
+<p>Forms are stored in the app's own data and are deleted with the app. Click <b>Export backup</b> first if you may need them again.</p>

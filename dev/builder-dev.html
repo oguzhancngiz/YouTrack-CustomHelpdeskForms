@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<!--
+  Copyright 2026 Codeo
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Builder (development, fake YouTrack)</title>
+<!--
+  DEVELOPMENT ONLY. Serve the helpdesk-forms folder over HTTP, e.g. `python -m http.server 8000` in helpdesk-forms,
+  and open /dev/builder-dev.html. Setup tickets for https://youtrack.example.com are answered by fake-host.js.
+-->
+<link rel="stylesheet" href="../widgets/builder/ring-variables.css">
+<link rel="stylesheet" href="../widgets/builder/builder.css">
+<style>
+  #dev-toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 12px;
+    font: 12px/1.4 system-ui, sans-serif; background: #fff3c4; color: #3d2f00; border-bottom: 1px solid #e0c96b; }
+  #dev-toolbar strong { margin-right: 6px; }
+  #dev-toolbar button { font: inherit; padding: 2px 8px; cursor: pointer; }
+</style>
+<script src="../widgets/builder/form-core.js"></script>
+<script src="../widgets/builder/form-runtime.js"></script>
+<script src="fake-host.js"></script>
+<script type="module" src="../widgets/builder/builder.js"></script>
+<!-- the builder reads the address of YouTrack from the address of its page -->
+<base href="https://youtrack.example.com/api/appResources/dev/builder/">
+</head>
+<body>
+<div id="dev-toolbar" role="toolbar" aria-label="Development tools"><strong>DEV – fake YouTrack</strong></div>
+<main id="app" class="hf-app">
+  <p class="hf-muted" role="status">Loading…</p>
+</main>
+<div id="hf-live" class="hf-sr-only" aria-live="polite"></div>
+</body>
+</html>

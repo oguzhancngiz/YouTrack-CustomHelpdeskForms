@@ -1,0 +1,61 @@
+# Custom Helpdesk Forms FAQ
+
+**Does Custom Helpdesk Forms send data outside our YouTrack?**
+No, with one exception that you turn on yourself. A form sends its answers from the visitor's browser straight to your YouTrack. The app has no server of its own, no telemetry, no analytics and no license check, and Codeo receives nothing. Only if you turn on CAPTCHA for a form does the visitor's browser also load Google reCAPTCHA, which is the CAPTCHA that YouTrack supports.
+
+**Do people need a YouTrack account to fill in a form?**
+No. Anyone who has the link can open the form and send it. YouTrack creates a reporter account for the email address, as it does for every online form, and your replies reach people the same way.
+
+**What is different from YouTrack's own online forms?**
+YouTrack's online forms show YouTrack's names: "Summary", "Description" and the names of your project fields. With this app you type the labels yourself and choose where each answer is saved. For example, the question "Full name" can fill the ticket summary. The app also checks required answers and values on the server, and it lets you put the same form on your own website.
+
+**What does the app add to our project?**
+For each published form, an online form with the same title, which you also see in **Online Forms**, and one ticket that the setup creates and that you can delete. If the direct link shows only your labels, also one custom field for each label and one user group without members. YouTrack writes the name of a custom field next to its box, so this is the only way to show your labels there. The fields carry the answers to the place you chose and are then emptied. They are private and visible only to the empty group, so neither agents nor customers see them on tickets. You can see the list of fields before they are added. If you do not want them, choose **My labels and YouTrack's names**: the page then shows your labels above YouTrack's own names.
+
+**Why does YouTrack ask me to approve requests?**
+The app changes your project with your access rights, and YouTrack asks before an app does that. The question appears at the top of the page. **Approve and don't ask again** answers it once for each kind of change. An administrator can approve the requests for everyone in **Administration > Apps > Custom Helpdesk Forms > Access**.
+
+**Can I change the name "Email address"?**
+Not on the direct link. YouTrack always calls this box "Email address", and it needs the address to create the ticket. If your label says something else, for example "Work email", it is shown behind the question mark next to the name. On your own website the form shows your label.
+
+**Can the direct link look exactly like the preview?**
+It has your title, texts, labels, choices and order of fields, but YouTrack draws the page. Radio buttons and single checkboxes are lists there, help texts open with a question mark, and the button has YouTrack's text. The form on your own website looks like the preview.
+
+**Why am I not asked for my email address on the direct link?**
+Because you are signed in, and YouTrack knows who you are. Open the link in a private window to see it as your customers do.
+
+**Where can an answer be saved?**
+In the ticket summary, the ticket description, a custom field of the project, a tag that is added when a checkbox is checked, or a line in the description. Supported custom field types are string, text, integer, float, date, date and time, enum, owned field, version and build. The editor offers only combinations that can be stored, and it says so when a list in the form does not match the values of the project field.
+
+**How are required fields enforced?**
+Three times. The form marks them with an asterisk. On your website, the form says what is missing before it is sent. In YouTrack, the app checks every request again and refuses it with a message that names the missing fields, so no ticket is created. Attachments cannot be required, because YouTrack adds them only after the ticket exists.
+
+**Do agents work differently with these tickets?**
+No. The result is an ordinary ticket in your helpdesk project, with a summary, a description, custom fields, tags and a reporter. Replies, SLA policies and workflows work as before. A workflow rule of your own that reads the summary of new tickets must accept an empty one, because the app may write it after your rule has run.
+
+**What happens when the project changes?**
+Tickets keep arriving. If a field or a value was removed, the answer goes into the description instead, and the list of forms shows which forms need attention.
+
+**How do I put a form on my website?**
+Open **Share > Show the form on your own website**, allow the domain of your website and paste the code into your page. The code contains the form and needs no files from elsewhere. When you allow a domain, YouTrack also adds it to the allowed origins in its Global Settings, and it stays there. Without this step the form still sends requests, but it cannot show the ticket number or say why YouTrack refused a request.
+
+**What happens to my website when I change a form?**
+The direct link shows the new version right away. The code on your website shows the form as it was when you copied it, and its requests are still accepted: the app keeps the last 30 versions. Paste the new code when you want the change there, too. **Advanced > Accept only the latest version** ends the earlier ones.
+
+**How is spam kept out?**
+On your website, the form has a hidden field that only programs fill in, and requests that arrive within the first seconds are refused. For both the link and your website you can turn on CAPTCHA. YouTrack needs Google reCAPTCHA keys for that.
+
+**Which languages are supported?**
+You write your own texts in any language. The texts that a form adds itself, such as error messages, are in English or Turkish. The builder is in English. On the direct link, YouTrack's own texts follow the language of your YouTrack.
+
+**Can I copy a form to another project or another YouTrack?**
+Yes, with **Export backup** and **Import backup**. The imported form gets its own link when you publish it. Answers that were saved to project fields go to the fields with the same names; the editor says so when one is missing.
+
+**What are the limits?**
+20 forms for each project; 50 fields for each form; 200 choices with up to 255 characters for each list; 10 attachments with up to 10 MB each on your website (on the direct link, YouTrack's own limits apply); 20 fixed values, 10 tags and 20 website domains for each form; 250 characters in the ticket summary (a longer answer is also kept in full in the description).
+
+**What happens if we remove the app or turn it off?**
+Turn off the links first: they need the app. Without it, YouTrack still takes requests through the online forms, but nobody checks them, and answers to a form that shows only your labels stay in fields that nobody sees. Getting Started says how to leave cleanly and how to get such answers back. Removing the app deletes its forms, so export a backup if you may need them again.
+
+**Which YouTrack versions are supported?**
+YouTrack 2026.3 or later. The app was tested on YouTrack Cloud.

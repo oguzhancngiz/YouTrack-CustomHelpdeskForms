@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<!--
+  Copyright 2026 Codeo
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Custom Helpdesk Forms</title>
+<link rel="stylesheet" href="ring-variables.css">
+<link rel="stylesheet" href="builder.css">
+<script src="form-core.js"></script>
+<script src="form-runtime.js"></script>
+<!-- the whole module graph up front, so the modules load in parallel instead of one level after another -->
+<link rel="modulepreload" href="theme.js">
+<link rel="modulepreload" href="api.js">
+<link rel="modulepreload" href="ui.js">
+<link rel="modulepreload" href="model.js">
+<link rel="modulepreload" href="view-list.js">
+<link rel="modulepreload" href="view-editor.js">
+<link rel="modulepreload" href="editor-fields.js">
+<link rel="modulepreload" href="editor-presets.js">
+<link rel="modulepreload" href="view-publish.js">
+<link rel="modulepreload" href="publish-carrier.js">
+<link rel="modulepreload" href="form-link.js">
+<link rel="modulepreload" href="online-form.js">
+<link rel="modulepreload" href="label-fields.js">
+<link rel="modulepreload" href="label-dialog.js">
+<script type="module" src="builder.js"></script>
+</head>
+<body>
+<main id="app" class="hf-app">
+  <p class="hf-muted" role="status">Loading…</p>
+</main>
+<div id="hf-live" class="hf-sr-only" aria-live="polite"></div>
+</body>
+</html>

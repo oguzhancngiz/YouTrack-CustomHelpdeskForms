@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Server tests (intake.js and backend.js in a fake project)</title>
+<style>body{font:13px/1.5 system-ui,sans-serif;margin:16px} pre{white-space:pre-wrap}</style>
+</head>
+<body>
+<h3>Server tests: intake.js and backend.js in a fake project</h3>
+<pre id="out"></pre>
+<script>
+// Dev only. Runs the real server files with small stand-ins for YouTrack's scripting API.
+(async () => {
+  const text = async (f) => (await fetch('../' + f + '?t=' + Date.now())).text();
+  const [coreSrc, intakeSrc, backendSrc] = await Promise.all(['form-core.js', 'intake.js', 'backend.js'].map(text));
+  const out = [];
+  let failed = 0;
+  function eq(name, actual, expected) {
+    const a = JSON.stringify(actual), e = JSON.stringify(expected), ok = a === e;
+    if (!ok) failed++;
+    out.push((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '\n     got      ' + a + '\n     expected ' + e));
+  }
+  function load(src, require) {
+    const module = { exports: {} };
+    new Function('module', 'exports', 'require', 'console', src)(module, module.exports, require, { log() {} });
+    return module.exports;
+  }
+  const C = load(coreSrc, () => ({}));
+
+  // ---------------------------------------------------------------- stand-ins
+  const stamps = { tagstamp1234: { name: 'VIP' } };
+  const api = {
+    '@jetbrains/youtrack-scripting-api/entities': {
+      Issue: { onChange: (rule) => rule },
+      Tag: { findByExtensionProperties: (q) => ({ first: () => stamps[q.hfTag] || null }) }
+    },
+    '@jetbrains/youtrack-scripting-api/workflow': { check(ok, message) { if (!ok) throw new Error('REFUSED ' + message); } },
+    './form-core': C
+  };
+  const require = (name) => api[name];
+  const rule = load(intakeSrc, require).rule;
+
+  /** spec: { name: { type, values, archived, shownWhen: [field, value], allowed: (issue, name) => bool, title, label: stamp, defaults } } */
+  function makeProject(spec) {
+    const project = { key: 'HELP', name: 'Help', extensionProperties: {} };
+    project.findFieldByName = (name) => {
+      const s = Object.keys(spec).filter((k) => k.toLowerCase() === String(name).toLowerCase()).map((k) => spec[k])[0];
+      if (!s) return null;
+      const pf = { name: Object.keys(spec).find((k) => spec[k] === s), typeName: s.type, localizedName: s.title || null, extensionProperties: { hfLabel: s.label || null } };
+      pf.defaultValues = (s.defaults || []).map((n) => ({ name: n }));
+      pf.isVisibleInIssue = (issue) => {
+        if (!s.shownWhen) return true;
+        const now = issue.raw[s.shownWhen[0]];
+        return !!now && now.name === s.shownWhen[1];
+      };
+      if (s.values) {
+        pf.findValueByName = (n) => (s.values.indexOf(n) >= 0 ? { name: n, isArchived: false } : (s.archived || []).indexOf(n) >= 0 ? { name: n, isArchived: true } : null);
+        pf.valuesCondition = s.allowed ? {} : null;
+        pf.isValuePermittedInIssue = (issue, v) => (s.allowed ? s.allowed(issue, v.name) : true);
+      }
+      return pf;
+    };
+    project.fields = Object.keys(spec).map((name) => project.findFieldByName(name));
+    return project;
+  }
+  function makeIssue(project, spec, defaults) {
+    const raw = Object.assign({}, defaults);
+    const fields = {};
+    Object.keys(spec).forEach((name) => {
+      const multi = /\[\*\]$/.test(spec[name].type);
+      if (multi) raw[name] = raw[name] || [];
+      Object.defineProperty(fields, name, {
+        get: () => (multi ? { clear() { raw[name] = []; }, add(v) { raw[name].push(v); }, forEach(f) { raw[name].forEach(f); } } : raw[name]),
+        set: (v) => {
+          if (!project.findFieldByName(name).isVisibleInIssue({ raw })) throw new Error('hidden');
+          // YouTrack keeps integers in 32 bits
+          raw[name] = spec[name].type === 'integer' ? v | 0 : v;
+        }
+      });
+    });
+    return { raw, fields, project, tags: [], tag(t) { this.tags.push(t.name); }, becomesReported: true, summary: 'page', id: 'HELP-9' };
+  }
+  const shown = (v) => (Array.isArray(v) ? v.map((x) => x.name) : v && typeof v === 'object' ? v.name : v);
+
+  const EMAIL = { key: 'email', label: 'Email', input: 'email', required: true, target: { kind: 'email' } };
+  const SUBJECT = { key: 's', label: 'Subject', input: 'text', required: true, target: { kind: 'summary' } };
+  const field = (key, input, name, type, more) => Object.assign({ key, label: key.toUpperCase(), input, target: { kind: 'field', id: '1-1', name, type } }, more);
+  const define = (fields, presets) => {
+    const n = C.normalizeDefinition({ title: 'T', fields: [EMAIL, SUBJECT].concat(fields), presets: presets || {} });
+    if (n.errors.length) throw new Error('bad test form: ' + JSON.stringify(n.errors));
+    return n.def;
+  };
+  const carrier = { uuid: 'cd135171-b95e-45f6-83f8-67603f718e3c', formId: '285-13', title: 'C', stamp: 'carrierstamp12', bound: true };
+
+  /** Sends `data` through the rule. Returns { fields, tags, text, refused }. */
+  function submit(opts) {
+    const project = makeProject(opts.spec);
+    project.extensionProperties.hfStore = JSON.stringify({ rev: 1, forms: { test: { rev: opts.rev || 1, def: opts.def, history: opts.history || [], carrier } } });
+    const issue = makeIssue(project, opts.spec, opts.defaults);
+    issue.channel = { name: 'C', extensionProperties: { hfCarrier: opts.stamp === undefined ? 'carrierstamp12' : opts.stamp } };
+    issue.reporter = { email: opts.reporter === undefined ? 'a@b.co' : opts.reporter };
+    issue.description = 'x\n\n' + C.encodeEnvelope({ v: 1, f: 'test', r: opts.sentRev || opts.rev || 1, d: Object.assign({ email: 'a@b.co', s: 'Hi' }, opts.data), t: 9000, h: '' });
+    let refused = '';
+    try { rule.action({ issue }); } catch (e) { refused = e.message; }
+    const fields = {};
+    Object.keys(opts.spec).forEach((n) => { const v = shown(issue.raw[n]); if (v !== undefined && v !== null && (!Array.isArray(v) || v.length)) fields[n] = v; });
+    const lines = refused ? '' : issue.description.split('\n\n').slice(0, -1).join(' | ');
+    return refused ? { refused } : { fields, tags: issue.tags, text: lines };
+  }
+  const one = (type, input, value, more) => {
+    const spec = { F: Object.assign({ type }, more && more.spec) };
+    const r = submit({ spec, def: define([field('f', input, 'F', (more && more.was) || type, more && more.field)]), data: { f: value } });
+    return r.refused || [r.fields.F === undefined ? null : r.fields.F, r.text];
+  };
+
+  // ---------------------------------------------------------------- values into fields
+  const opts3 = { field: { options: ['A', 'B', 'C'] }, spec: { values: ['A', 'B'] } };
+  eq('string', one('string', 'text', 'a_b'), ['a_b', '']);
+  eq('text is escaped', one('text', 'textarea', 'a_b\nc'), ['a\\_b  \nc', '']);
+  eq('integer', one('integer', 'integer', '42'), [42, '']);
+  eq('integer too large goes to the description', one('integer', 'integer', '2147483648'), [null, '**F:** 2147483648']);
+  eq('zeros at the start are not lost', one('integer', 'integer', '00123'), [123, '**F:** 00123']);
+  eq('float', one('float', 'number', '1500.50'), [1500.5, '']);
+  eq('float with too many digits', one('float', 'number', '123456789012345.6789'), [123456789012345.6789, '**F:** 123456789012345.6789']);
+  eq('date', one('date', 'date', '2026-12-20'), [Date.UTC(2026, 11, 20, 12), '']);
+  eq('date and time', one('date and time', 'datetime', '2026-12-31T14:30+03:00'), [Date.UTC(2026, 11, 31, 11, 30), '']);
+  eq('list value', one('enum[1]', 'select', 'A', opts3), ['A', '']);
+  eq('list value that is gone does not cost the ticket', one('enum[1]', 'select', 'C', opts3), [null, '**F:** C']);
+  eq('archived list value', one('enum[1]', 'select', 'C', { field: opts3.field, spec: { values: ['A'], archived: ['C'] } }), ['C', '']);
+  eq('several values, one gone', one('enum[*]', 'multiselect', ['A', 'C', 'B'], opts3), [['A', 'B'], '**F:** C']);
+  eq('several values, all gone', one('enum[*]', 'multiselect', ['C'], opts3), [null, '**F:** C']);
+  eq('a value the form does not offer is refused', /REFUSED HF:invalid:f /.test(one('enum[1]', 'select', 'Z', opts3)), true);
+
+  // ---------------------------------------------------------------- the type changed after the form was made
+  eq('string became text', one('text', 'text', 'a_b', { was: 'string' }), ['a\\_b', '']);
+  eq('integer became float', one('float', 'integer', '7', { was: 'integer' }), [7, '']);
+  eq('date became date and time', one('date and time', 'date', '2026-12-20', { was: 'date' }), [Date.UTC(2026, 11, 20, 12), '']);
+  eq('one value became several', one('enum[*]', 'select', 'A', { was: 'enum[1]', field: opts3.field, spec: opts3.spec }), [['A'], '']);
+  eq('date and time became date: the chosen day, and the time in the description', one('date', 'datetime', '2026-12-31T01:30+03:00', { was: 'date and time' }), [Date.UTC(2026, 11, 31, 12), '**F:** 2026-12-31T01:30+03:00']);
+  eq('link in a field that became text', one('text', 'url', 'https://x.com/my_file', { was: 'string' }), ['<https://x.com/my_file>', '']);
+  const trDef = C.normalizeDefinition({ title: 'T', locale: 'tr', fields: [EMAIL, SUBJECT, field('f', 'number', 'F', 'float')] }).def;
+  eq('Turkish number in a field that became string', submit({ spec: { F: { type: 'string' } }, def: trDef, data: { f: '2.750' } }), { fields: { F: '2,750' }, tags: [], text: '' });
+  const slaDef = C.normalizeDefinition({ title: 'T', fields: [EMAIL, SUBJECT, field('f', 'datetime', 'First Reply', 'date and time')] }).def;
+  eq('stored form with an SLA field keeps the value in the description', submit({ spec: { 'First Reply': { type: 'date and time' } }, def: slaDef, data: { f: '2026-12-31T14:30+03:00' } }).text, '**F:** 2026-12-31T14:30+03:00');
+  eq('string became a list', one('enum[1]', 'text', 'A', { was: 'string', spec: opts3.spec }), [null, '**F:** A']);
+  eq('string became state', one('state[1]', 'text', 'A', { was: 'string' }), [null, '**F:** A']);
+  eq('field is gone', submit({ spec: {}, def: define([field('f', 'text', 'F', 'string')]), data: { f: 'x' } }), { fields: {}, tags: [], text: '**F:** x' });
+
+  // ---------------------------------------------------------------- fields that depend on other fields
+  const cond = {
+    Type: { type: 'enum[1]', values: ['Order', 'Question'] },
+    'Order number': { type: 'string', shownWhen: ['Type', 'Order'] }
+  };
+  const start = { Type: { name: 'Question' } };
+  const condDef = define([field('n', 'text', 'Order number', 'string'), field('t', 'select', 'Type', 'enum[1]', { options: ['Order', 'Question'] })]);
+  eq('dependent field above its condition', submit({ spec: cond, defaults: start, def: condDef, data: { n: '77', t: 'Order' } }), { fields: { Type: 'Order', 'Order number': '77' }, tags: [], text: '' });
+  eq('hidden field goes to the description', submit({ spec: cond, defaults: start, def: condDef, data: { n: '77', t: 'Question' } }), { fields: { Type: 'Question' }, tags: [], text: '**N:** 77' });
+  eq('condition met by a fixed value', submit({ spec: cond, defaults: start, def: define([field('n', 'text', 'Order number', 'string')], { fields: [{ target: { kind: 'field', id: '1-2', name: 'Type', type: 'enum[1]' }, value: 'Order' }] }), data: { n: '77' } }), { fields: { Type: 'Order', 'Order number': '77' }, tags: [], text: '' });
+  eq('a later write hides a field that was filled', submit({ spec: cond, defaults: { Type: { name: 'Order' } }, def: condDef, data: { n: '77', t: 'Question' } }).text, '**N:** 77');
+  const cities = {
+    Country: { type: 'enum[1]', values: ['TR', 'DE'] },
+    City: { type: 'enum[1]', values: ['Izmir', 'Berlin'], allowed: (issue, name) => (issue.raw.Country || {}).name === (name === 'Izmir' ? 'TR' : 'DE') }
+  };
+  const cityDef = define([field('c', 'select', 'City', 'enum[1]', { options: ['Izmir', 'Berlin'] }), field('k', 'select', 'Country', 'enum[1]', { options: ['TR', 'DE'] })]);
+  eq('filtered values, allowed', submit({ spec: cities, def: cityDef, data: { c: 'Izmir', k: 'TR' } }).fields, { Country: 'TR', City: 'Izmir' });
+  eq('filtered values, not allowed', submit({ spec: cities, def: cityDef, data: { c: 'Berlin', k: 'TR' } }), { fields: { Country: 'TR' }, tags: [], text: '**C:** Berlin' });
+
+  const turkey = { Country: { name: 'TR' } };
+  const germany = { Country: { name: 'DE' } };
+  eq('filtered value that a later write rules out', submit({ spec: cities, defaults: germany, def: cityDef, data: { c: 'Berlin', k: 'TR' } }).text, '**C:** Berlin');
+  const many = { Country: cities.Country, City: { type: 'enum[*]', values: ['Izmir', 'Berlin', 'Other'], allowed: (issue, name) => name === 'Other' || cities.City.allowed(issue, name) } };
+  const manyDef = define([field('c', 'multiselect', 'City', 'enum[*]', { options: ['Izmir', 'Berlin', 'Other'] }), field('k', 'select', 'Country', 'enum[1]', { options: ['TR', 'DE'] })]);
+  eq('several filtered values above their country', submit({ spec: many, defaults: turkey, def: manyDef, data: { c: ['Berlin', 'Other'], k: 'DE' } }), { fields: { Country: 'DE', City: ['Berlin', 'Other'] }, tags: [], text: '' });
+  eq('several filtered values, one not allowed', submit({ spec: many, defaults: turkey, def: manyDef, data: { c: ['Berlin', 'Other'], k: 'TR' } }), { fields: { Country: 'TR', City: ['Other'] }, tags: [], text: '**C:** Berlin' });
+
+  // ---------------------------------------------------------------- fixed values, tags, email
+  const pre = (name, type, value) => ({ target: { kind: 'field', id: '1-3', name, type }, value });
+  eq('fixed value, written by the present type', submit({ spec: { F: { type: 'text' } }, def: define([], { fields: [pre('F', 'string', 'a_b')] }) }).fields, { F: 'a_b' });
+  eq('a lost fixed value is not shown to the customer', submit({ spec: { F: { type: 'enum[1]', values: ['A'] } }, def: define([], { fields: [pre('F', 'enum[1]', 'Gone')] }) }), { fields: {}, tags: [], text: '' });
+  eq('the customer wins over a fixed value (older page)', submit({ spec: { F: { type: 'string' } }, rev: 2, sentRev: 1, def: define([], { fields: [pre('F', 'string', 'fixed')] }), history: [{ rev: 1, def: define([field('f', 'text', 'F', 'string')]) }], data: { f: 'typed' } }).fields, { F: 'typed' });
+  const tagDef = (key) => define([{ key: 'v', label: 'VIP', input: 'checkbox', target: { kind: 'tag', tag: { key, name: 'VIP' } } }]);
+  eq('tag', submit({ spec: {}, def: tagDef('tagstamp1234'), data: { v: true } }), { fields: {}, tags: ['VIP'], text: '' });
+  eq('tag is gone', submit({ spec: {}, def: tagDef('otherstamp12'), data: { v: true } }), { fields: {}, tags: [], text: '**VIP:** Yes' });
+  eq('another address on the account', submit({ spec: {}, def: define([]), reporter: 'old@b.co' }), { fields: {}, tags: [], text: '**Email:** a@b.co' });
+  eq('same address, other case', submit({ spec: {}, def: define([]), reporter: 'A@B.co' }).text, '');
+
+  // ---------------------------------------------------------------- YouTrack's own page of the online form
+  /** Sends values through the boxes of YouTrack's page: `set` is what YouTrack already put into the custom fields. */
+  function page(opts) {
+    const project = makeProject(opts.spec || {});
+    const plan = C.pagePlan(opts.def, opts.usable);
+    // opts.labels: { field key: name of its label field at the last update }
+    const labels = opts.labels || {};
+    const keys = opts.def.fields.map((f) => f.key);
+    const shows = opts.page === null ? null : Object.assign({ rev: opts.rev || 1, boxes: opts.labels ? keys : plan.boxes, more: !opts.labels && plan.rest.length > 0,
+      fields: Object.keys(labels).reduce((all, key) => Object.assign(all, { [key]: { id: '5-1', name: labels[key], stamp: 'labelstamp' + key + 'x' } }), {}) }, opts.page);
+    project.extensionProperties.hfStore = JSON.stringify({ rev: 1, forms: { test: {
+      rev: opts.rev || 1, status: opts.status, def: opts.current || opts.def, history: opts.history || [], carrier: Object.assign({ page: shows, other: opts.other }, carrier)
+    } } });
+    const issue = makeIssue(project, opts.spec || {}, opts.set);
+    issue.channel = { name: 'C', extensionProperties: { hfCarrier: opts.stamp === undefined ? 'carrierstamp12' : opts.stamp } };
+    issue.reporter = { email: 'a@b.co' };
+    issue.summary = opts.s === undefined ? 'Hi' : opts.s;
+    issue.description = opts.d || '';
+    let refused = '';
+    if (!rule.guard({ issue })) return 'NOT TOUCHED';
+    try { rule.action({ issue }); } catch (e) { refused = e.message; }
+    if (refused) return refused;
+    const fields = {};
+    Object.keys(opts.spec || {}).forEach((n) => { const v = shown(issue.raw[n]); if (v !== undefined && v !== null && (!Array.isArray(v) || v.length)) fields[n] = v; });
+    return { s: issue.summary, fields, tags: issue.tags, text: issue.description.split('\n\n').slice(0, -1).join(' | ') };
+  }
+  const MESSAGE = { key: 'm', label: 'Message', input: 'textarea', target: { kind: 'description' } };
+  const line = (key, label, more) => Object.assign({ key, label, input: 'text', target: { kind: 'line' } }, more);
+  eq('plan: one box each', C.pagePlan(define([MESSAGE, field('f', 'text', 'F', 'string'), line('p', 'Phone')])), { boxes: ['email', 's', 'm', 'f'], rest: ['p'] });
+  eq('plan: the required summary field has the box', C.pagePlan(C.normalizeDefinition({ title: 'T', fields: [EMAIL, { key: 'a', label: 'A', input: 'text', target: { kind: 'summary' } }, SUBJECT, MESSAGE, Object.assign({}, MESSAGE, { key: 'm2' })] }).def), { boxes: ['email', 's', 'm'], rest: ['a', 'm2'] });
+  eq('plan: a field that the page cannot show', C.pagePlan(define([field('f', 'text', 'F', 'string')]), () => false).rest, ['f']);
+  eq('page: summary and description', page({ def: define([MESSAGE]), s: ' Emma ', d: 'It *fails* @admin' }), { s: 'Emma', fields: {}, tags: [], text: 'It \\*fails\\* @\u200badmin' });
+  eq('page: not filled by the builder yet', page({ def: define([]), page: null }), 'REFUSED This form is not available right now. Try again later.');
+  eq('page: of a form that is gone, in both languages and without a tag', page({ def: define([]), stamp: 'otherstamp12' }), 'REFUSED This form is no longer available. / Bu form artık kullanılmıyor.');
+  eq('page: paused', page({ def: define([]), status: 'paused' }), 'REFUSED This form is not accepting requests right now.');
+  const listSpec = { Kind: { type: 'enum[1]', values: ['A', 'B', 'C'] } };
+  const listDef = (more) => define([field('k', 'select', 'Kind', 'enum[1]', Object.assign({ label: 'What is it?', options: ['A', 'B'] }, more))]);
+  eq('page: list value', page({ spec: listSpec, def: listDef(), set: { Kind: { name: 'B' } } }).fields, { Kind: 'B' });
+  eq('page: required list value that the form does not offer', page({ spec: listSpec, def: listDef({ required: true }), set: { Kind: { name: 'C' } } }), 'REFUSED What is it?: Choose one of these: A, B.');
+  eq('page: the default of an optional list stays', page({ spec: { Kind: Object.assign({ defaults: ['C'] }, listSpec.Kind) }, def: listDef(), set: { Kind: { name: 'C' } } }).fields, { Kind: 'C' });
+  eq('page: a value that the form does not offer', page({ spec: { Kind: Object.assign({ defaults: ['A'] }, listSpec.Kind) }, def: listDef(), set: { Kind: { name: 'C' } } }), 'REFUSED What is it?: Choose one of these: A, B.');
+  const boxes = { Text: { type: 'text' }, Phone: { type: 'string' }, Count: { type: 'integer' }, Day: { type: 'date' }, Tags: { type: 'enum[*]', values: ['X', 'Y'] } };
+  const boxDef = define([field('t', 'textarea', 'Text', 'text', { label: 'Details' }), field('p', 'tel', 'Phone', 'string', { label: 'Phone', required: true }),
+    field('c', 'integer', 'Count', 'integer', { label: 'How many' }), field('d', 'date', 'Day', 'date', { required: true, label: 'Day' }), field('g', 'multiselect', 'Tags', 'enum[*]', { label: 'Topics', options: ['X', 'Y'], required: true })]);
+  eq('page: all kinds of boxes', page({ spec: boxes, def: boxDef, set: { Text: 'a_b', Phone: ' +90 555 ', Count: 3, Day: Date.UTC(2026, 11, 20, 12), Tags: [{ name: 'Y' }] } }), { s: 'Hi', fields: { Text: 'a\\_b', Phone: '+90 555', Count: 3, Day: Date.UTC(2026, 11, 20, 12), Tags: ['Y'] }, tags: [], text: '' });
+  eq('page: missing and wrong values in one message', page({ spec: boxes, def: boxDef, s: '', set: { Phone: 'call me', Count: 3 } }), 'REFUSED Fill in these fields: Subject, Day, Topics. Phone: Enter a phone number using digits, spaces and + ( ) -.');
+  const restDef = define([MESSAGE, line('p', 'Phone', { required: true }), line('q', 'Order')]);
+  eq('page: answers in the description box', page({ def: restDef, d: 'Phone 555\nOrder 7' }).text, 'Phone 555  \nOrder 7');
+  eq('page: the description box is needed for required fields without a box', page({ def: restDef }), 'REFUSED Fill in these fields: Phone.');
+  eq('page: description box without a description field', page({ def: define([line('p', 'Phone', { required: true })]), d: '555' }).text, '555');
+  eq('page: long answers fit', page({ def: define([Object.assign({ maxLength: 5 }, MESSAGE), line('p', 'Phone')]), d: 'longer than five' }).text, 'longer than five');
+  eq('page: too long', page({ def: define([Object.assign({ maxLength: 5 }, MESSAGE)]), d: 'longer than five' }), 'REFUSED Message: Shorten this text to 5 characters or fewer.');
+  eq('page: hidden field is not asked for', page({ spec: cond, set: start, def: define([field('n', 'text', 'Order number', 'string', { required: true }), field('t', 'select', 'Type', 'enum[1]', { options: ['Order', 'Question'] })]) }).fields, { Type: 'Question' });
+  eq('page: shown field is asked for', /Fill in these fields: N\./.test(page({ spec: cond, set: { Type: { name: 'Order' } }, def: define([field('n', 'text', 'Order number', 'string', { required: true }), field('t', 'select', 'Type', 'enum[1]', { options: ['Order', 'Question'] })]) })), true);
+  eq('page: field is gone', page({ def: define([field('f', 'text', 'F', 'string', { required: true })]) }).s, 'Hi');
+  eq('page: the type changed', page({ spec: { F: { type: 'string' } }, set: { F: 'soon' }, def: define([field('f', 'date', 'F', 'date', { required: true })]) }).fields, { F: 'soon' });
+  eq('page: choices saved to a text field', page({ spec: { F: { type: 'string' } }, set: { F: 'ankara' }, def: define([field('f', 'select', 'F', 'string', { options: ['Ankara', 'Izmir'], required: true })]) }).fields, { F: 'Ankara' });
+  eq('page: the older version that it shows', page({ spec: { F: { type: 'string' } }, rev: 2, page: { rev: 1, boxes: ['email', 's'], more: false }, def: define([]), current: define([field('f', 'text', 'F', 'string', { required: true })]), history: [{ rev: 1, def: define([]) }] }).s, 'Hi');
+  // label fields: they only carry the answers
+  const carry = (key, type, title, more) => Object.assign({ type, title, label: 'labelstamp' + key + 'x' }, more);
+  const carriers = { Name: carry('s', 'string', 'Ad Soyad*'), Kvkk: carry('k', 'enum[1]', 'KVKK: okudum*', { values: ['Evet', 'Hayır'] }), Tutar: carry('n', 'string', 'Tutar'), Urgent: carry('o', 'enum[1]', 'Öncelik', { values: ['High', 'Low'] }),
+    Mesaj: carry('m', 'text', 'Mesaj'), Konular: carry('x', 'enum[*]', 'Konular', { values: ['A', 'B'] }), Gun: carry('d', 'date', 'Gün'), Other: carry('q', 'string', 'Sipariş no *'),
+    Priority: { type: 'enum[1]', values: ['High', 'Low', 'None'] }, Amount: { type: 'float' } };
+  const labelDef = C.normalizeDefinition({ title: 'T', locale: 'tr', fields: [EMAIL,
+    { key: 's', label: 'Ad Soyad', input: 'text', required: true, target: { kind: 'summary' } },
+    { key: 'k', label: 'KVKK: okudum', input: 'checkbox', required: true, target: { kind: 'tag', tag: { key: 'tagstamp1234', name: 'VIP' } } },
+    field('n', 'number', 'Amount', 'float', { label: 'Tutar' }), field('o', 'radio', 'Priority', 'enum[1]', { label: 'Öncelik', options: ['High', 'Low'] }),
+    { key: 'm', label: 'Mesaj', input: 'textarea', target: { kind: 'description' } }, { key: 'x', label: 'Konular', input: 'multiselect', options: ['A', 'B'], target: { kind: 'line' } },
+    { key: 'd', label: 'Gün', input: 'date', target: { kind: 'line' } }] }).def;
+  const where = { s: 'Name', k: 'Kvkk', n: 'Tutar', o: 'Urgent', m: 'Mesaj', x: 'Konular', d: 'Gun' };
+  const given = { Name: ' Emma  ', Kvkk: { name: 'Evet' }, Tutar: '2,5', Urgent: { name: 'High' }, Mesaj: 'a_b @admin', Konular: [{ name: 'B' }], Gun: Date.UTC(2026, 11, 20, 12) };
+  const viaPage = (set, more) => page(Object.assign({ spec: carriers, def: labelDef, labels: where, s: '', set }, more));
+  const saved = { s: 'Emma', fields: { Priority: 'High', Amount: 2.5 }, tags: ['VIP'], text: 'a\\_b @\u200badmin | **Konular:** B  \n**Gün:** 20\\.12.2026' };
+  eq('labels: every answer goes where the form saves it, and the label fields are empty', viaPage(given), saved);
+  eq('labels: the names of the label fields do not matter', viaPage(given, { labels: Object.keys(where).reduce((all, key) => Object.assign(all, { [key]: 'Old name' }), {}) }), saved);
+  eq('labels: required answers', viaPage({ Tutar: 'çok', Kvkk: { name: 'Hayır' } }), 'REFUSED Şu alanları doldurun: Ad Soyad, KVKK: okudum. Tutar: 1500 veya 12,5 gibi bir sayı girin.');
+  eq('labels: a list that was changed in the project does not stop the ticket', viaPage(Object.assign({}, given, { Urgent: { name: 'Yüksek' }, Kvkk: { name: 'Tamam' }, Mesaj: null })),
+    { s: 'Emma', fields: { Amount: 2.5 }, tags: ['VIP'], text: '**Konular:** B  \n**Gün:** 20\\.12.2026 | **Öncelik:** Yüksek' });
+  eq('labels: an answer that this version does not ask for', viaPage({ Name: 'Emma', Kvkk: { name: 'Evet' }, Other: 'A-7 *x*' }), { s: 'Emma', fields: {}, tags: ['VIP'], text: '**Sipariş no:** A-7 \\*x\\*' });
+  eq('labels: a hidden label field is not asked for', viaPage({ Kvkk: { name: 'Evet' } }, { spec: Object.assign({}, carriers, { Name: Object.assign({ shownWhen: ['Priority', 'High'] }, carriers.Name) }) }).s, 'T');
+  eq('labels: label fields that were removed do not stop the ticket', viaPage({}, { spec: { Priority: carriers.Priority } }).s, 'T');
+  const viaSite = (set) => submit({ spec: carriers, def: labelDef, defaults: set, data: { s: 'Emma', k: true, n: '2.5', o: 'High' } });
+  eq('labels: a website request does not use them', viaSite({}).fields, { Priority: 'High', Amount: 2.5 });
+  eq('labels: a website request with label fields was made by hand', /^REFUSED HF:bad/.test(viaSite({ Other: 'x' }).refused), true);
+  eq('labels: an online form that the app does not know', viaPage(given, { stamp: '' }), { s: 'Emma', fields: {}, tags: [], text: '' });
+  eq('labels: its answers are in the description', (() => { const project = makeProject(carriers); const issue = makeIssue(project, carriers, given); Object.assign(issue, { channel: { name: 'Copy', extensionProperties: {} }, summary: '', description: '' }); rule.action({ issue }); return issue.description; })(),
+    '**Ad Soyad:** Emma  \n**KVKK: okudum:** Evet  \n**Tutar:** 2,5  \n**Öncelik:** High  \n**Mesaj:** a\\_b @\u200badmin  \n**Konular:** B  \n**Gün:** 2026-12-20');
+  eq('labels: other tickets are not touched', viaPage({}, { stamp: '' }), 'NOT TOUCHED');
+  const strictDef = C.normalizeDefinition({ title: 'T', locale: 'tr', fields: [EMAIL, SUBJECT, field('i', 'integer', 'Count', 'integer', { label: 'Adet' }), { key: 'n', label: 'Tutar', input: 'number', target: { kind: 'line' } }, { key: 'w', label: 'Second email', input: 'email', target: { kind: 'line' } }] }).def;
+  const strictSpec = { Subject: carry('s', 'string', 'Subject *'), Adet: carry('i', 'string', 'Adet'), Tutar: carry('n', 'string', 'Tutar'), Mail: carry('w', 'string', 'Second email'), Count: { type: 'integer' } };
+  const strict = (set) => page({ spec: strictSpec, def: strictDef, labels: { s: 'Subject', i: 'Adet', n: 'Tutar', w: 'Mail' }, s: '', set: Object.assign({ Subject: 'Hi' }, set) });
+  eq('labels: read as people type', strict({ Tutar: '1.500,5', Adet: '3' }), { s: 'Hi', fields: { Count: 3 }, tags: [], text: '**Tutar:** 1500,5' });
+  eq('labels: checked as people type', [strict({ Adet: '9999999999' }), strict({ Mail: 'a@b' })].map((r) => /^REFUSED (Adet|Second email): /.test(r)), [true, true]);
+  // an update that is under way, or pages that people opened before it
+  const oldPage = { rev: 1, boxes: ['email', 's'], more: false, fields: {} };
+  const newPage = { rev: 1, boxes: ['email', 's'], more: false, fields: { s: { id: '5-1', name: 'x', stamp: 'labelstampsx' } } };
+  const nameField = { Name: carry('s', 'string', 'Subject*') };
+  const during = (shows, other, sent) => page(Object.assign({ spec: nameField, def: define([]), page: shows, other, s: '' }, sent));
+  eq('two pages: YouTrack shows the new page before the update is recorded', during(oldPage, newPage, { set: { Name: 'Emma' } }).s, 'Emma');
+  eq('two pages: a page that was open before the update', during(newPage, oldPage, { s: 'Emma', set: {} }).s, 'Emma');
+  eq('two pages: nothing typed counts for the present one', [during(newPage, oldPage, { set: {} }), during(oldPage, newPage, { set: {} })], ['REFUSED Fill in these fields: Subject.', 'REFUSED Fill in these fields: Subject.']);
+  // a change of the form: the page shows it a moment before the app knows, or for longer when the last step got lost
+  const phone = { key: 'p', label: 'Phone', input: 'text', required: true, target: { kind: 'line' } };
+  const phoneField = Object.assign({ Phone: carry('p', 'string', 'Phone*') }, nameField);
+  const withPhone = { rev: 1, boxes: ['email', 's', 'p'], more: false, fields: { s: newPage.fields.s, p: { id: '5-2', name: 'x', stamp: 'labelstamppx' } } };
+  const removed = (more) => page(Object.assign({ spec: phoneField, rev: 2, def: define([]), history: [{ rev: 1, def: define([phone]) }], page: withPhone, other: Object.assign({}, newPage, { rev: 2 }), s: '', set: { Name: 'Emma' } }, more));
+  eq('two pages: a required question that the new page no longer has', removed().s, 'Emma');
+  eq('two pages: the same with YouTrack\'s names', removed({ page: { rev: 1, boxes: ['email', 's'], more: true }, other: { rev: 2, boxes: ['email', 's'], more: false }, s: 'Emma', set: {} }).s, 'Emma');
+  eq('two pages: what is missing on both', removed({ set: {} }), 'REFUSED Fill in these fields: Subject, Phone.');
+  eq('two pages: a new required question, on a page that was open before', page({ spec: phoneField, rev: 2, def: define([phone]), history: [{ rev: 1, def: define([]) }], page: Object.assign({}, withPhone, { rev: 2 }), other: newPage, s: '', set: { Name: 'Emma' } }),
+    'REFUSED Fill in these fields: Phone. If you do not see one of them, reload the page.');
+  // "Saved to" was changed, but the page still has the box of the field before
+  const phones = { Phone: { type: 'string' }, Mobile: { type: 'string' } };
+  const toMobile = define([field('p', 'text', 'Mobile', 'string', { label: 'Phone number', required: true })]);
+  const phoneBox = { rev: 1, boxes: ['email', 's', 'p'], more: false, own: { p: 'Phone' } };
+  eq('page: the box of another field than the one that the form saves to now', page({ spec: phones, def: toMobile, page: phoneBox, set: { Phone: '555' } }).fields, { Mobile: '555' });
+  eq('two pages: the box of the field before', page({ spec: phones, def: toMobile, page: Object.assign({}, phoneBox, { own: { p: 'Mobile' } }), other: phoneBox, set: { Phone: '555' } }).fields, { Mobile: '555' });
+  const kinds = { Kind: { type: 'enum[1]', values: ['A', 'B', 'C'], defaults: ['C'] }, Label: carry('k', 'enum[1]', 'Kind*', { values: ['A', 'B'] }) };
+  const asLabel = { rev: 1, boxes: ['email', 's', 'k'], more: false, fields: { k: { id: '5-1', name: 'x', stamp: 'labelstampkx' } } };
+  const kindPage = (set) => page({ spec: kinds, def: define([field('k', 'select', 'Kind', 'enum[1]', { options: ['A', 'B'], required: true })]), page: asLabel, other: { rev: 1, boxes: ['email', 's', 'k'], more: false, own: { k: 'Kind' } }, set });
+  eq('two pages: the project field had the box before', kindPage({ Kind: { name: 'A' } }).fields, { Kind: 'A' });
+  eq('two pages: its default value is no answer', kindPage({ Kind: { name: 'C' } }), 'REFUSED Fill in these fields: K.');
+  // lists that changed in the project, or that show a default value
+  const products = { Products: { type: 'enum[*]', values: ['Web', 'Mobile', 'API'], defaults: ['API'] } };
+  const productDef = define([field('x', 'multiselect', 'Products', 'enum[*]', { options: ['Web', 'Mobile'] })]);
+  eq('page: a choice next to the default value of the project', page({ spec: products, def: productDef, set: { Products: [{ name: 'API' }, { name: 'Web' }] } }).fields, { Products: ['API', 'Web'] });
+  eq('page: the values have other names in the project now', page({ spec: { Kind: { type: 'enum[1]', values: ['A new', 'B'] } }, def: listDef({ required: true }), set: { Kind: { name: 'A new' } } }).fields, { Kind: 'A new' });
+  // label fields that somebody changed in the project
+  const country = { key: 'c', label: 'Country', input: 'select', options: ['Turkey', 'Germany'], target: { kind: 'line' } };
+  const countries = (more) => Object.assign({ Country: carry('c', 'enum[1]', 'Country', Object.assign({ values: ['Turkey', 'Germany'], defaults: ['Turkey'] }, more)) }, nameField);
+  const countryPage = { rev: 1, boxes: ['email', 's', 'c'], more: false, fields: { s: newPage.fields.s, c: { id: '5-3', name: 'x', stamp: 'labelstampcx' } } };
+  const preset = { Country: { name: 'Turkey' } };
+  eq('labels: a default value does not stop a website request', submit({ spec: countries(), def: define([]), defaults: preset }), { fields: {}, tags: [], text: '' });
+  eq('labels: a default value is no answer in other tickets', page({ spec: countries(), def: define([]), set: preset, stamp: '' }), 'NOT TOUCHED');
+  eq('labels: a default value that the page shows is one', page({ spec: countries(), def: define([country]), page: countryPage, s: '', set: Object.assign({ Name: 'Emma' }, preset) }).text, '**Country:** Turkey');
+  eq('labels: the type was changed, so the answer is kept as text', page({ spec: countries({ type: 'enum[*]', defaults: [] }), def: define([Object.assign({ required: true }, country)]), page: countryPage, s: '', set: { Name: 'Emma', Country: [{ name: 'Germany' }] } }).text, '**Country:** Germany');
+  eq('labels: of several choices only the unknown one is kept as text', (() => { const r = page({ spec: { Topics: { type: 'enum[*]', values: ['A', 'B'] }, Label: carry('x', 'enum[*]', 'Topics', { values: ['A', 'B', 'Other'] }) }, def: define([field('x', 'multiselect', 'Topics', 'enum[*]', { options: ['A', 'B'] })]),
+    labels: { x: 'Label' }, set: { Label: [{ name: 'A' }, { name: 'Other' }] } }); return [r.fields, r.text]; })(), [{ Topics: ['A'] }, '**X:** Other']);
+  eq('labels: all are read before the first is emptied', (() => { const spec = { Type: carry('t', 'enum[1]', 'Type', { values: ['Order'] }), Number: carry('n', 'string', 'Number', { shownWhen: ['Type', 'Order'] }) }; const r = page({ spec, stamp: undefined,
+    def: define([{ key: 't', label: 'Type', input: 'select', options: ['Order'], target: { kind: 'line' } }, { key: 'n', label: 'Number', input: 'text', required: true, target: { kind: 'line' } }]), labels: { t: 'Type', n: 'Number' }, set: { Type: { name: 'Order' }, Number: 'A-77' } }); return [r.fields, r.text]; })(),
+    [{}, '**Type:** Order  \n**Number:** A-77']);
+  const news = (locale, required) => C.normalizeDefinition({ title: 'T', locale, fields: [EMAIL, SUBJECT, { key: 'k', label: 'Newsletter', input: 'checkbox', required, target: { kind: 'tag', tag: { key: 'tagstamp1234', name: 'VIP' } } }] }).def;
+  const tick = (name, locale, required) => { const r = page({ spec: { News: carry('k', 'enum[1]', 'Newsletter', { values: [name] }) }, def: news(locale, required), page: { rev: 1, boxes: ['email', 's', 'k'], more: false, fields: { k: { id: '5-1', name: 'x', stamp: 'labelstampkx' } } }, set: { News: { name } } }); return r.tags ? [r.tags.length, r.text] : r; };
+  eq('labels: a "No" in the other language is no tick', [tick('Hayır', 'en'), tick('No', 'tr'), tick('Yes', 'tr')], [[0, ''], [0, ''], [1, '']]);
+  eq('labels: an unknown word in an optional checkbox is kept as text', tick('Maybe', 'en'), [0, '**Newsletter:** Maybe']);
+  const dayDef = define([{ key: 'd', label: 'Day', input: 'date', target: { kind: 'line' } }]);
+  const day = (time) => page({ spec: { Day: carry('d', 'date', 'Day') }, def: dayDef, page: { rev: 1, boxes: ['email', 's', 'd'], more: false, fields: { d: { id: '5-1', name: 'x', stamp: 'labelstampdx' } } }, set: { Day: time } }).text;
+  eq('labels: the day that was chosen, in every time zone', [Date.UTC(2026, 11, 20, 12), Date.UTC(2026, 11, 20), Date.UTC(2026, 11, 19, 21), Date.UTC(2026, 11, 20, 8)].map(day), Array(4).fill('**Day:** 2026-12-20'));
+  eq('page: fixed values and tags', page({ spec: { F: { type: 'string' } }, def: define([], { fields: [{ target: { kind: 'field', id: '1-3', name: 'F', type: 'string' }, value: 'web' }], tags: [{ key: 'tagstamp1234', name: 'VIP' }] }) }), { s: 'Hi', fields: { F: 'web' }, tags: ['VIP'], text: '' });
+
+  // ---------------------------------------------------------------- backend: what can be saved
+  const backend = load(backendSrc, require);
+  const handler = (path) => backend.httpHandler.endpoints.filter((e) => e.path === path)[0];
+  function call(project, path, body) {
+    let status = 200;
+    let json = null;
+    const response = {};
+    Object.defineProperty(response, 'code', { set: (v) => { status = v; }, get: () => status });
+    response.json = (v) => { json = v; };
+    const ctx = { project, currentUser: { login: 'admin', hasPermission: () => true }, request: { json: () => body, body: JSON.stringify(body), getParameter: () => null }, response };
+    handler(path).handle(ctx);
+    return { status, json };
+  }
+  const save = (project, def, more) => call(project, 'form/save', Object.assign({ rev: C.normalizeStore(JSON.parse(project.extensionProperties.hfStore || 'null')).rev, def }, more));
+  const brief = (r) => [r.status, ((r.json && (r.json.errors || r.json.warnings)) || []).map((e) => e.code + '@' + e.path).join()];
+  const spec = { Priority: { type: 'enum[1]', values: ['High', 'Low'], archived: ['Old'] }, Client: { type: 'text' }, State: { type: 'state[1]' }, Count: { type: 'integer' } };
+  const p1 = makeProject(spec);
+  const prio = (options) => define([field('p', 'select', 'Priority', 'enum[1]', { options })]);
+  eq('save: fits', brief(save(p1, prio(['High', 'Low']))), [200, '']);
+  eq('save: an option the field does not have', brief(save(p1, prio(['High', 'Hihg']))), [400, 'values@fields.2.options']);
+  eq('save: archived option is only reported', brief(save(p1, prio(['High', 'Old']))), [200, 'archived@fields.2.options']);
+  eq('save: field is gone', brief(save(p1, define([field('x', 'text', 'Gone', 'string')]))), [400, 'fieldMissing@fields.2.target']);
+  eq('save: type changed, still fits', brief(save(p1, define([field('x', 'text', 'Client', 'string')]))), [200, '']);
+  eq('save: type changed, does not fit', brief(save(p1, define([field('x', 'text', 'Count', 'string')]))), [400, 'fieldType@fields.2.target']);
+  eq('save: fixed value that is gone', brief(save(p1, define([], { fields: [pre('Priority', 'enum[1]', 'Medium')] }))), [400, 'values@presets.fields.0']);
+  eq('save: missing tag is only reported', brief(save(p1, tagDef('otherstamp12'))), [200, 'tagMissing@fields.2.target']);
+
+  // a stored form whose project changed: link and domains can still be saved, the form itself not until it is fixed
+  const p2 = makeProject(spec);
+  const key = save(p2, prio(['High', 'Low'])).json.key;
+  spec.Priority.values = ['High'];
+  const same = save(p2, prio(['High', 'Low']), { key, pageUrl: 'https://a.com/f.html' });
+  eq('unchanged form: the link can be saved', [brief(same), same.json.store.forms[key].pageUrl], [[200, 'values@fields.2.options'], 'https://a.com/f.html']);
+  eq('changed form: not until it fits', brief(save(p2, define([field('p', 'select', 'Priority', 'enum[1]', { label: 'New label', options: ['High', 'Low'] })]), { key })), [400, 'values@fields.2.options']);
+
+  // repairing "Saved to" also repairs the versions that older pages use, but only for the same question
+  const history = (form) => form.history.map((h) => h.rev + ':' + h.def.fields[2].target.name);
+  const v = (label, name, id) => define([field('c', 'text', name, 'string', { label, target: { kind: 'field', id: id || '1-1', name, type: 'string' } })]);
+  const versions = (last) => {
+    const p3 = makeProject({ Company: { type: 'string' }, Client: { type: 'string' } });
+    const k3 = save(p3, v('Company', 'Company')).json.key;
+    save(p3, v('Your company', 'Company'), { key: k3 });
+    return save(p3, last, { key: k3 }).json.store.forms[k3];
+  };
+  const same3 = versions(v('Your company', 'Client'));
+  eq('renamed field, nothing else changed: no new version', [same3.rev, history(same3)], [2, ['1:Client']]);
+  eq('another field for the same question: only versions with that question follow', history(versions(v('Your company', 'Client', '1-8'))), ['1:Company']);
+  eq('renamed field (same id): every older version follows', history(versions(v('Firm', 'Client'))), ['2:Client', '1:Client']);
+  eq('the row asks something else now: older versions stay', history(versions(v('Order number', 'Client', '1-8'))), ['2:Company', '1:Company']);
+
+  // rules that came later do not stop what worked before
+  const p4 = makeProject({ 'First Reply': { type: 'date and time' } });
+  const oldDef = C.normalizeDefinition({ title: 'Old', fields: [EMAIL, SUBJECT, field('d', 'datetime', 'First Reply', 'date and time')] }).def;
+  p4.extensionProperties.hfStore = JSON.stringify({ rev: 3, forms: { old: { rev: 1, def: oldDef, carrier } } });
+  eq('older form: domains can be saved', brief(save(p4, oldDef, { key: 'old', origins: ['a.com'] })), [200, 'slaField@fields.2.target']);
+  eq('older form: a change must fix it', brief(save(p4, Object.assign({}, oldDef, { title: 'New' }), { key: 'old' })), [400, 'slaField@fields.2.target']);
+  const p5 = makeProject({});
+  const imported = call(p5, 'import', { rev: 0, keepHistory: true, forms: { old: { def: Object.assign({}, oldDef, { title: 'Back' }), rev: 4, history: [{ rev: 3, def: oldDef }] } } });
+  eq('older backup: imported with a warning', [imported.status, imported.json.warnings.map((w) => w.code), imported.json.store.forms.old.history.map((h) => h.rev), imported.json.store.forms.old.def.fields[2].target.id], [200, ['slaField', 'fieldMissing'], [3], '0-0']);
+
+  // what YouTrack's own page of the online form shows
+  const p6 = makeProject({});
+  const twoDef = define([MESSAGE]);
+  p6.extensionProperties.hfStore = JSON.stringify({ rev: 1, forms: { test: { rev: 2, def: twoDef, history: [{ rev: 1, def: define([]) }], carrier } } });
+  const setPage = (shows, uuid) => { const r = call(p6, 'carrier/page', { rev: JSON.parse(p6.extensionProperties.hfStore).rev, key: 'test', uuid: uuid || carrier.uuid, page: shows }); return [r.status, r.status === 200 ? r.json.store.forms.test.carrier.page : r.json.error]; };
+  eq('page: stored', setPage({ rev: 2, boxes: ['email', 's', 'm'], more: true }), [200, { rev: 2, boxes: ['email', 's', 'm'], more: true, fields: {}, own: {} }]);
+  eq('page: an older version', setPage({ rev: 1, boxes: ['email', 's'] }), [200, { rev: 1, boxes: ['email', 's'], more: false, fields: {}, own: {} }]);
+  const revOf = () => JSON.parse(p6.extensionProperties.hfStore).rev;
+  const projectFields = { 'Full name (HELP form label)': { extensionProperties: {} }, Priority: { extensionProperties: {} } };
+  p6.findFieldByName = (name) => projectFields[name] || null;
+  const withLabel = (name) => setPage({ rev: 1, boxes: ['email', 's'], fields: { s: { id: '7-1', name, stamp: 'fromthebrowser' } } });
+  const first = withLabel('Full name (HELP form label)')[1].fields.s;
+  eq('labels: the backend stamps a label field once', [first.name, /^[A-Za-z0-9]{24}$/.test(first.stamp), projectFields['Full name (HELP form label)'].extensionProperties.hfLabel === first.stamp, withLabel('Full name (HELP form label)')[1].fields.s.stamp === first.stamp],
+    ['Full name (HELP form label)', true, true, true]);
+  eq('labels: no stamp for other fields', [withLabel('Priority'), withLabel('City (HELP form label)'), projectFields.Priority.extensionProperties.hfLabel], [[400, 'invalid'], [400, 'invalid'], undefined]);
+  projectFields.Telefon = projectFields['Full name (HELP form label)'];
+  eq('labels: a label field that got another name in YouTrack keeps its stamp', withLabel('Telefon')[1].fields.s.stamp, first.stamp);
+  const carrierOf = (r) => r.json.store.forms.test.carrier;
+  const next = carrierOf(call(p6, 'carrier/page', { rev: revOf(), key: 'test', uuid: carrier.uuid, next: true, page: { rev: 2, boxes: ['email'] } }));
+  eq('page: an update is announced first', [next.page.rev, next.other.rev], [1, 2]);
+  eq('page: the last version cannot be the only one while the page shows another', call(p6, 'form/retire-history', { rev: revOf(), key: 'test' }).status, 400);
+  const done = carrierOf(call(p6, 'carrier/page', { rev: revOf(), key: 'test', uuid: carrier.uuid, page: { rev: 2, boxes: ['email'] } }));
+  eq('page: afterwards the page before it is still known', [done.page.rev, done.other.rev], [2, 1]);
+  const retired = call(p6, 'form/retire-history', { rev: revOf(), key: 'test' }).json.store.forms.test;
+  eq('page: the last version is the only one', [retired.history.length, retired.carrier.page.rev, retired.carrier.other], [0, 2, null]);
+  eq('a form that is made again goes on counting', (() => {
+    const p7 = makeProject({});
+    const made = save(p7, define([])).json.key;
+    save(p7, define([MESSAGE]), { key: made });
+    const rev = () => JSON.parse(p7.extensionProperties.hfStore).rev;
+    call(p7, 'form/delete', { rev: rev(), key: made });
+    const again = save(p7, define([])).json;
+    return [again.key === made, again.store.forms[made].rev];
+  })(), [true, 3]);
+  eq('a form from a backup does not use the versions of the deleted one again', (() => {
+    const p9 = makeProject({});
+    const key = save(p9, define([])).json.key;
+    save(p9, define([MESSAGE]), { key });
+    const rev = () => JSON.parse(p9.extensionProperties.hfStore).rev;
+    call(p9, 'form/delete', { rev: rev(), key });
+    const back = call(p9, 'import', { rev: rev(), keepHistory: true, forms: { [key]: { def: define([]), rev: 1 } } }).json.store.forms[key].rev;
+    const next = save(p9, define([Object.assign({}, MESSAGE, { label: 'Other' })]), { key }).json.store;
+    call(p9, 'form/delete', { rev: rev(), key });
+    return [back, next.forms[key].rev, JSON.parse(p9.extensionProperties.hfStore).last[key]];
+  })(), [1, 3, 3]);
+  eq('the version that the page shows is never dropped', (() => {
+    const p8 = makeProject({});
+    const key = save(p8, define([])).json.key;
+    const stored = JSON.parse(p8.extensionProperties.hfStore);
+    stored.forms[key].carrier = Object.assign({}, carrier, { page: { rev: 1, boxes: ['email', 's'] } });
+    p8.extensionProperties.hfStore = JSON.stringify(stored);
+    for (let i = 0; i < C.LIMITS.history + 3; i++) save(p8, define([Object.assign({}, MESSAGE, { label: 'Message ' + i })]), { key });
+    const { history } = JSON.parse(p8.extensionProperties.hfStore).forms[key];
+    return [history.length, history[history.length - 1].rev, history[history.length - 2].rev > 2];
+  })(), [C.LIMITS.history, 1, true]);
+  eq('labels: the choice is stored', [call(p6, 'form/labels', { rev: revOf(), key: 'test', labels: true }).json.store.forms.test.labels, call(p6, 'form/labels', { rev: revOf(), key: 'nope', labels: true }).status], [true, 404]);
+  eq('page: unknown version', setPage({ rev: 7, boxes: ['email'] }), [400, 'invalid']);
+  eq('page: unknown field', setPage({ rev: 1, boxes: ['email', 'm'] }), [400, 'invalid']);
+  eq('page: another online form', setPage({ rev: 2, boxes: ['email'] }, '00000000-0000-4000-8000-000000000000'), [400, 'invalid']);
+
+  out.unshift(failed ? failed + ' FAILED' : 'ALL PASSED (' + out.length + ')');
+  document.getElementById('out').textContent = out.join('\n');
+  window.__result = { failed, text: out.join('\n') };
+})().catch((e) => {
+  document.getElementById('out').textContent = 'ERROR ' + e.stack;
+  window.__result = { failed: -1, text: 'ERROR ' + e.stack };
+});
+</script>
+</body>
+</html>

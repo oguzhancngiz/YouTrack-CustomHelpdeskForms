@@ -1,0 +1,1754 @@
+/*
+ * Copyright 2026 Codeo
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+/*
+ * Builder widget styles: a Ring UI look built on the variables of ring-variables.css.
+ * The theme follows YouTrack: body.ring-ui-theme-dark, mirrored by theme.js to :root (data-theme, class "dark").
+ * The body background is never set here, so theme.js can read the background that YouTrack gives the frame.
+ */
+
+:root {
+  --hfb-font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html {
+  background-color: var(--ring-content-background-color);
+  color: var(--ring-text-color);
+  font-family: var(--hfb-font);
+  font-size: var(--ring-font-size);
+  line-height: var(--ring-line-height);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  color: var(--ring-text-color);
+}
+
+/*
+ * YouTrack sizes the frame to the height of its content, so the frame never scrolls itself: 100vh is the frame's
+ * current height, not what the admin sees, and position: sticky never sticks.
+ */
+.hf-app {
+  padding: 16px 24px 24px;
+  background-color: var(--ring-content-background-color);
+  color: var(--ring-text-color);
+}
+
+/* ------------------------------------------------------------------ text */
+
+h1,
+h2,
+h3 {
+  color: var(--ring-heading-color);
+  font-weight: var(--ring-font-weight-bold);
+}
+
+/* marks a part of the frame to scroll to (ui.js) */
+.hf-spot {
+  position: absolute;
+  left: 0;
+  width: 1px;
+  pointer-events: none;
+}
+
+.hf-title {
+  margin: 4px 0;
+  font-size: 20px;
+  line-height: 28px;
+  overflow-wrap: anywhere;
+}
+
+h2 {
+  margin: 0 0 8px;
+  font-size: var(--ring-font-size-larger);
+  line-height: var(--ring-line-height-taller);
+}
+
+h3 {
+  margin: 16px 0 8px;
+  font-size: var(--ring-font-size);
+  line-height: var(--ring-line-height);
+}
+
+p {
+  margin: 0 0 8px;
+}
+
+ul,
+ol {
+  margin: 0 0 8px;
+}
+
+.hf-muted {
+  color: var(--ring-secondary-color);
+}
+
+.hf-small,
+.hf-hint {
+  font-size: var(--ring-font-size-smaller);
+  line-height: var(--ring-line-height-lowest);
+}
+
+.hf-hint {
+  margin: 4px 0 0;
+  color: var(--ring-secondary-color);
+}
+
+.hf-error {
+  overflow-wrap: anywhere;
+  color: var(--ring-error-color);
+  font-size: var(--ring-font-size-smaller);
+  line-height: var(--ring-line-height-lowest);
+}
+
+.hf-error p {
+  margin: 4px 0 0;
+}
+
+.hf-sr-only {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ------------------------------------------------------------------ focus */
+
+/* the accent color of Ring UI has a contrast of 2.7:1 on white; a focus ring needs 3:1 */
+:focus-visible {
+  outline: 2px solid var(--ring-link-color);
+  outline-offset: 1px;
+}
+
+[tabindex='-1']:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* ------------------------------------------------------------------ layout */
+
+.hf-view {
+  max-width: 1280px;
+  margin: 0 auto;
+}
+
+.hf-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+}
+
+.hf-header-text {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.hf-header-text > p {
+  margin: 0;
+}
+
+.hf-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.hf-toolbar {
+  flex: 0 1 auto;
+}
+
+.hf-card {
+  min-width: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--ring-line-color);
+  border-radius: var(--ring-border-radius);
+  background-color: var(--ring-content-background-color);
+}
+
+.hf-section {
+  margin: 0 0 24px;
+}
+
+.hf-section > h2 {
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--ring-line-color);
+}
+
+.hf-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0 16px;
+}
+
+.hf-names {
+  max-height: 200px;
+  overflow: auto;
+  font-weight: var(--ring-font-weight-medium);
+}
+
+.hf-messages:empty {
+  display: none;
+}
+
+.hf-messages {
+  margin-bottom: 16px;
+}
+
+/* ------------------------------------------------------------------ buttons */
+
+.hf-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 28px;
+  max-width: 100%;
+  margin: 0;
+  padding: 3px 16px;
+  border: 1px solid var(--ring-borders-color);
+  border-radius: var(--ring-border-radius);
+  background-color: var(--ring-content-background-color);
+  color: var(--ring-text-color);
+  font: inherit;
+  line-height: 20px;
+  text-align: center;
+  /* Long labels (such as an online form's title) wrap inside the card; short ones stay on one line. */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: background-color var(--ring-fast-ease), border-color var(--ring-fast-ease), color var(--ring-fast-ease);
+}
+
+.hf-btn:hover {
+  border-color: var(--ring-border-hover-color);
+}
+
+.hf-btn:active {
+  background-color: var(--ring-selected-background-color);
+}
+
+.hf-btn-primary {
+  border-color: var(--ring-main-color);
+  background-color: var(--ring-main-color);
+  color: var(--ring-white-text-color);
+}
+
+.hf-btn-primary:hover {
+  border-color: var(--ring-main-hover-color);
+  background-color: var(--ring-main-hover-color);
+}
+
+.hf-btn-primary:active {
+  background-color: var(--ring-main-hover-color);
+}
+
+.hf-btn-danger {
+  border-color: var(--ring-error-border-color);
+  color: var(--ring-error-color);
+}
+
+.hf-btn-danger:hover {
+  border-color: var(--ring-error-border-hover-color);
+  background-color: var(--ring-error-container-light-color);
+}
+
+.hf-btn-text {
+  padding: 3px 8px;
+  border-color: transparent;
+  background-color: transparent;
+  color: var(--ring-link-color);
+}
+
+.hf-btn-text:hover {
+  border-color: transparent;
+  background-color: var(--ring-hover-background-color);
+  color: var(--ring-link-hover-color);
+}
+
+.hf-btn-text-danger,
+.hf-btn-text-danger:hover {
+  color: var(--ring-error-color);
+}
+
+.hf-btn-small {
+  min-height: 24px;
+  padding: 3px 8px;
+  font-size: var(--ring-font-size-smaller);
+  line-height: 16px;
+}
+
+.hf-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hf-btn-icon {
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+  color: var(--ring-icon-color);
+}
+
+.hf-btn-icon:hover {
+  background-color: var(--ring-selected-background-color);
+  color: var(--ring-text-color);
+}
+
+.hf-btn-icon-danger:hover {
+  background-color: var(--ring-removed-background-color);
+  color: var(--ring-error-color);
+}
+
+.hf-btn[aria-disabled='true'],
+.hf-btn[aria-disabled='true']:hover,
+.hf-btn[aria-disabled='true']:active {
+  border-color: var(--ring-border-disabled-color);
+  background-color: var(--ring-disabled-background-color);
+  color: var(--ring-disabled-color);
+  cursor: default;
+}
+
+.hf-btn-text[aria-disabled='true'],
+.hf-btn-text[aria-disabled='true']:hover {
+  border-color: transparent;
+  background-color: transparent;
+}
+
+.hf-btn-busy {
+  cursor: progress;
+}
+
+.hf-btn-busy::after {
+  content: '';
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: hf-spin 0.8s linear infinite;
+}
+
+.hf-back {
+  padding-left: 4px;
+}
+
+.hf-back::before {
+  content: '';
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-right: 2px;
+  border-bottom: 2px solid currentColor;
+  border-left: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+
+.hf-link {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ring-link-color);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.hf-link:hover {
+  color: var(--ring-link-hover-color);
+}
+
+/* ------------------------------------------------------------------ inputs */
+
+.hf-control {
+  min-width: 0;
+  margin-bottom: 12px;
+}
+
+.hf-label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--ring-text-color);
+  font-size: 13px;
+  font-weight: var(--ring-font-weight-medium);
+  line-height: var(--ring-line-height-lower);
+}
+
+.hf-input,
+.hf-select {
+  display: block;
+  width: 100%;
+  min-height: 28px;
+  margin: 0;
+  padding: 3px 8px;
+  border: 1px solid var(--ring-secondary-color);
+  border-radius: var(--ring-border-radius);
+  background-color: var(--ring-content-background-color);
+  color: var(--ring-text-color);
+  font: inherit;
+  line-height: 20px;
+  transition: border-color var(--ring-fast-ease), box-shadow var(--ring-fast-ease);
+}
+
+.hf-input::placeholder {
+  color: var(--ring-secondary-color);
+  opacity: 1;
+}
+
+.hf-input:hover,
+.hf-select:hover {
+  border-color: var(--ring-border-hover-color);
+}
+
+.hf-input:focus,
+.hf-select:focus {
+  border-color: var(--ring-main-color);
+  outline: none;
+  box-shadow: 0 0 0 1px var(--ring-main-color);
+}
+
+.hf-input[aria-invalid='true'],
+.hf-select[aria-invalid='true'] {
+  border-color: var(--ring-error-color);
+}
+
+.hf-input[aria-invalid='true']:focus,
+.hf-select[aria-invalid='true']:focus {
+  box-shadow: 0 0 0 1px var(--ring-error-color);
+}
+
+.hf-input[readonly] {
+  background-color: var(--ring-secondary-background-color);
+}
+
+.hf-textarea {
+  min-height: 56px;
+  resize: vertical;
+}
+
+.hf-code {
+  min-height: 160px;
+  font-family: var(--ring-font-family-monospace);
+  font-size: var(--ring-font-size-smaller);
+  line-height: var(--ring-line-height-lowest);
+  white-space: pre;
+  overflow: auto;
+}
+
+/* ------------------------------------------------------------------ toggle */
+
+.hf-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  cursor: pointer;
+}
+
+.hf-toggle-input {
+  position: absolute;
+  top: 6px;
+  left: 0;
+  width: 28px;
+  height: 16px;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.hf-toggle-track {
+  position: relative;
+  flex: none;
+  width: 28px;
+  height: 16px;
+  border-radius: 8px;
+  background-color: var(--ring-secondary-color);
+  transition: background-color var(--ring-fast-ease);
+}
+
+.hf-toggle-track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background-color: var(--ring-white-text-color);
+  transition: transform var(--ring-fast-ease);
+}
+
+.hf-toggle-input:checked + .hf-toggle-track {
+  background-color: var(--ring-main-color);
+}
+
+.hf-toggle-input:checked + .hf-toggle-track::after {
+  transform: translateX(12px);
+}
+
+.hf-toggle-input:focus-visible + .hf-toggle-track {
+  outline: 2px solid var(--ring-link-color);
+  outline-offset: 2px;
+}
+
+.hf-toggle-input:disabled,
+.hf-toggle-input:disabled ~ .hf-toggle-label {
+  cursor: default;
+}
+
+.hf-toggle-input:disabled + .hf-toggle-track {
+  opacity: 0.6;
+}
+
+.hf-toggle-input:disabled ~ .hf-toggle-label {
+  color: var(--ring-secondary-color);
+}
+
+.hf-control-toggle {
+  padding-top: 22px;
+}
+
+
+
+/* ------------------------------------------------------------------ badges, notices, loader */
+
+.hf-badge {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: var(--ring-border-radius);
+  background-color: var(--ring-tag-background-color);
+  color: var(--ring-text-color);
+  font-size: var(--ring-font-size-smaller);
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.hf-badge-success {
+  background-color: var(--ring-added-background-color);
+}
+
+.hf-badge-warning {
+  background-color: var(--ring-warning-background-color);
+}
+
+.hf-badge-error {
+  background-color: var(--ring-removed-background-color);
+}
+
+.hf-notice {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--ring-line-color);
+  border-left-width: 4px;
+  border-radius: var(--ring-border-radius);
+  overflow-wrap: anywhere;
+}
+
+.hf-notice > :last-child,
+.hf-notice > p:last-child {
+  margin-bottom: 0;
+}
+
+.hf-notice ul {
+  padding-left: 20px;
+}
+
+.hf-notice-info {
+  border-color: var(--ring-border-hover-color);
+  background-color: var(--ring-main-container-light-color);
+}
+
+.hf-notice-warning {
+  border-color: var(--ring-warning-border-color);
+  background-color: var(--ring-warning-container-light-color);
+}
+
+.hf-notice-error {
+  border-color: var(--ring-error-border-color);
+  background-color: var(--ring-error-container-light-color);
+}
+
+.hf-notice-success {
+  border-color: var(--ring-success-border-color);
+  background-color: var(--ring-success-container-light-color);
+}
+
+.hf-loader {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+  color: var(--ring-secondary-color);
+  font-size: 13px;
+  animation: hf-appear 0s linear 150ms both;
+}
+
+.hf-spinner {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--ring-borders-color);
+  border-top-color: var(--ring-main-color);
+  border-radius: 50%;
+  animation: hf-spin 0.8s linear infinite;
+}
+
+@keyframes hf-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes hf-appear {
+  from {
+    visibility: hidden;
+  }
+
+  to {
+    visibility: visible;
+  }
+}
+
+/* ------------------------------------------------------------------ dialogs */
+
+/* 100vh is the whole frame, often taller than the screen: 640px keeps the actions in sight, 100vh fits a short frame. */
+.hf-dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-height: min(640px, calc(100vh - 32px));
+  padding: 0;
+  border: 1px solid var(--ring-popup-border-color);
+  border-radius: var(--ring-border-radius-large);
+  background-color: var(--ring-popup-background-color);
+  color: var(--ring-text-color);
+  box-shadow: var(--ring-dialog-shadow);
+}
+
+.hf-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.hf-dialog-wide {
+  width: min(760px, calc(100vw - 32px));
+}
+
+/* ::backdrop does not inherit custom properties in every supported browser, so the colors are literal. */
+.hf-dialog::backdrop {
+  background-color: rgba(0, 0, 0, 0.4);
+}
+
+:root.dark .hf-dialog::backdrop {
+  background-color: rgba(0, 0, 0, 0.7);
+}
+
+.hf-dialog-title {
+  margin: 0;
+  padding: 16px 24px 8px;
+  overflow-wrap: anywhere;
+}
+
+.hf-dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 4px 24px 8px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.hf-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 24px 16px;
+  border-top: 1px solid var(--ring-line-color);
+}
+
+/* ------------------------------------------------------------------ form list */
+
+.hf-forms {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hf-form-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.hf-form-title {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.hf-form-actions {
+  margin-top: 8px;
+}
+
+.hf-form-link {
+  margin-top: 4px;
+}
+
+.hf-form-link {
+  flex-wrap: nowrap;
+}
+
+.hf-form-link > .hf-btn,
+.hf-form-link > .hf-small {
+  flex: none;
+}
+
+.hf-form-url {
+  flex: 0 1 auto;
+  min-width: 60px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .hf-form-link {
+    flex-wrap: wrap;
+  }
+
+  .hf-form-url {
+    flex-basis: 100%;
+  }
+}
+
+a.hf-btn,
+a.hf-btn:hover {
+  color: var(--ring-text-color);
+  text-decoration: none;
+}
+
+.hf-empty {
+  max-width: 640px;
+  padding: 24px;
+  border: 1px dashed var(--ring-borders-color);
+  border-radius: var(--ring-border-radius-large);
+}
+
+.hf-import-list {
+  padding-left: 20px;
+}
+
+.hf-import-list li {
+  margin-bottom: 6px;
+}
+
+.hf-import-bad {
+  color: var(--ring-error-color);
+}
+
+/* the date moves the rarely used Delete to the far end of the row */
+.hf-form-updated {
+  margin-left: auto;
+}
+
+.hf-list-foot {
+  margin-top: 8px;
+}
+
+.hf-way {
+  margin: 0 0 16px;
+  padding-left: 20px;
+}
+
+.hf-way li {
+  margin-bottom: 4px;
+}
+
+/* ------------------------------------------------------------------ editor */
+
+.hf-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+}
+
+.hf-editor-main,
+.hf-editor-aside {
+  min-width: 0;
+}
+
+.hf-editor-view {
+  max-width: 1440px;
+}
+
+/* next to the fields, so that the admin sees what a change does, when "Add to form" still has its place at their left */
+@media (min-width: 960px) {
+  .hf-editor {
+    grid-template-columns: minmax(0, 1fr) clamp(280px, 30%, 400px);
+  }
+
+  .hf-editor-aside {
+    align-self: start;
+  }
+}
+
+/* the form brings its own frame */
+.hf-preview {
+  min-height: 120px;
+  margin-top: 8px;
+}
+
+.hf-summary,
+.hf-problem {
+  position: relative;
+  margin-bottom: 16px;
+  padding: 12px 16px 12px 48px;
+  border: 2px solid var(--ring-error-color);
+  border-radius: var(--ring-border-radius);
+  background-color: var(--ring-error-container-light-color);
+}
+
+.hf-summary::before,
+.hf-problem::before {
+  content: '!';
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background-color: var(--ring-main-error-color);
+  color: var(--ring-white-text-color);
+  font-weight: var(--ring-font-weight-bold);
+  line-height: 20px;
+  text-align: center;
+}
+
+.hf-summary h2 {
+  margin: 0 0 4px;
+  font-size: var(--ring-font-size-larger);
+  line-height: 20px;
+}
+
+.hf-summary ul {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.hf-summary li {
+  margin-top: 6px;
+}
+
+.hf-summary li .hf-btn {
+  margin-left: 8px;
+}
+
+.hf-problem .hf-error {
+  color: var(--ring-text-color);
+  font-size: var(--ring-font-size);
+  font-weight: var(--ring-font-weight-medium);
+  line-height: 20px;
+}
+
+.hf-problem .hf-error p {
+  margin: 0;
+}
+
+.hf-problem .hf-row:not(:empty) {
+  margin-top: 8px;
+}
+
+.hf-problems,
+.hf-problems:hover {
+  border-color: var(--ring-error-color);
+  color: var(--ring-error-color);
+  font-weight: var(--ring-font-weight-medium);
+}
+
+.hf-problems:hover {
+  background-color: var(--ring-error-container-light-color);
+}
+
+.hf-summary,
+.hf-field,
+.hf-messages {
+  scroll-margin: 24px;
+}
+
+/*
+ * At the left of the rows, as in YouTrack's own editor for online forms; below them only in a very narrow frame.
+ * These rules ask for the width of the frame. The width of the list itself changes when the frame shows a scroll bar, and
+ * then one layout would call for the other, without an end.
+ */
+.hf-palette {
+  padding: 12px 16px 4px;
+  border: 1px dashed var(--ring-borders-color);
+  border-radius: var(--ring-border-radius);
+  background-color: var(--ring-secondary-background-color);
+}
+
+.hf-palette h3 {
+  margin: 0 0 8px;
+}
+
+.hf-palette h4 {
+  margin: 0;
+  color: var(--ring-secondary-color);
+  font-size: var(--ring-font-size-smaller);
+  font-weight: var(--ring-font-weight-medium);
+  line-height: 28px;
+}
+
+.hf-palette-group {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 0 8px;
+  margin-bottom: 12px;
+}
+
+.hf-palette-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.hf-palette-item {
+  padding: 3px 10px 3px 6px;
+}
+
+.hf-palette-item:hover {
+  border-color: var(--ring-main-color);
+}
+
+.hf-palette-item > .hf-icon {
+  color: var(--ring-link-color);
+}
+
+@media (max-width: 540px) {
+  .hf-palette-group {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 600px) {
+  .hf-designer {
+    display: grid;
+    grid-template-columns: 176px minmax(0, 1fr);
+    gap: 14px;
+    align-items: start;
+  }
+
+  .hf-designer-list {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .hf-palette {
+    grid-column: 1;
+    grid-row: 1;
+    padding: 12px 10px 4px;
+    border-style: solid;
+    border-color: var(--ring-line-color);
+  }
+
+  .hf-palette-group {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hf-palette-items {
+    flex-direction: column;
+    flex-wrap: nowrap;
+  }
+
+  .hf-palette-item {
+    justify-content: flex-start;
+    text-align: left;
+  }
+}
+
+/* 760 px or more for both: below 960 px the preview stands under them, above it needs its own column */
+@media (min-width: 808px) and (max-width: 959px), (min-width: 1180px) {
+  .hf-designer {
+    grid-template-columns: 208px minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .hf-palette {
+    padding: 12px 12px 4px;
+  }
+}
+
+/* under the rows of a long form, when what can be added stands at the left of the first ones */
+.hf-add-below {
+  display: none;
+  margin-bottom: 12px;
+}
+
+@media (min-width: 600px) {
+  .hf-add-below {
+    display: inline-flex;
+  }
+}
+
+@media (max-width: 420px) {
+  .hf-field-first > .hf-control-toggle {
+    padding-top: 0;
+  }
+}
+
+.hf-fields,
+.hf-presets {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+/*
+ * A field of the form. A click anywhere on the closed row, or on the head of the open one, opens or closes it: the
+ * ::after of the Edit button covers that area. Everything else that can be clicked lies above it (z-index).
+ */
+.hf-field {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--ring-line-color);
+  border-radius: var(--ring-border-radius);
+  background-color: var(--ring-content-background-color);
+}
+
+.hf-field-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 8px 8px 8px 16px;
+}
+
+.hf-field-open > .hf-field-head {
+  position: relative;
+}
+
+/* over the click area of the Edit button; the dots are short lines with round ends */
+.hf-field-grip {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: none;
+  align-self: stretch;
+  align-items: center;
+  margin: -8px -8px -8px -12px;
+  padding: 0 2px;
+  color: var(--ring-icon-color);
+  cursor: grab;
+  touch-action: none;
+}
+
+.hf-field-grip:hover {
+  color: var(--ring-text-color);
+}
+
+.hf-field-grip > .hf-icon {
+  stroke-width: 2;
+}
+
+.hf-field-dragged {
+  border-color: var(--ring-main-color);
+  background-color: var(--ring-main-container-light-color);
+  box-shadow: var(--ring-popup-shadow);
+}
+
+.hf-field-dragged .hf-field-grip {
+  cursor: grabbing;
+}
+
+/* the labels of all rows and the texts below them start at the same place */
+.hf-field-files > .hf-field-head {
+  padding-left: 28px;
+}
+
+.hf-field > .hf-field-problem,
+.hf-field > .hf-field-fixes {
+  padding-left: 28px;
+}
+
+.hf-field-heading {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.hf-field-title {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.hf-field-star {
+  color: var(--ring-error-color);
+}
+
+.hf-field-meta {
+  margin: 2px 0 0;
+  color: var(--ring-secondary-color);
+  font-size: var(--ring-font-size-smaller);
+  line-height: var(--ring-line-height-lowest);
+  overflow-wrap: anywhere;
+}
+
+.hf-field-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  margin-left: auto;
+}
+
+/* as wide with "Close" as with "Edit", so that nothing moves when a row opens */
+.hf-field-edit {
+  min-width: 84px;
+  margin-right: 8px;
+  padding: 3px 10px;
+  border-color: var(--ring-main-color);
+  color: var(--ring-link-color);
+  font-weight: var(--ring-font-weight-medium);
+}
+
+/* file upload has no arrows: its Edit button stays in line with the others */
+.hf-field-files .hf-field-edit {
+  margin-right: 72px;
+}
+
+/* rows of 380 to 530 px: smaller buttons, so that they stay next to the text */
+@media (min-width: 600px) and (max-width: 767px), (min-width: 960px) and (max-width: 1119px) {
+  .hf-field-head {
+    gap: 4px 8px;
+    padding-right: 4px;
+  }
+
+  .hf-field-heading {
+    flex-basis: 160px;
+  }
+
+  .hf-field-files > .hf-field-head,
+  .hf-field > .hf-field-problem,
+  .hf-field > .hf-field-fixes {
+    padding-left: 24px;
+  }
+
+  .hf-field-edit {
+    min-width: 72px;
+    margin-right: 4px;
+    padding: 3px 6px;
+  }
+
+  .hf-field-files .hf-field-edit {
+    margin-right: 60px;
+  }
+
+  .hf-field-tools > .hf-btn-icon {
+    width: 28px;
+  }
+}
+
+.hf-field-edit::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.hf-field-edit:hover {
+  border-color: var(--ring-main-color);
+  background-color: var(--ring-selected-background-color);
+}
+
+.hf-field:not(.hf-field-open):has(.hf-field-edit:hover),
+.hf-field-open > .hf-field-head:has(.hf-field-edit:hover) {
+  background-color: var(--ring-main-container-light-color);
+}
+
+.hf-field:not(.hf-field-open):has(.hf-field-edit:hover) {
+  border-color: var(--ring-border-hover-color);
+}
+
+.hf-field-tools > .hf-btn-icon,
+.hf-field-fixes > .hf-btn {
+  position: relative;
+  z-index: 1;
+}
+
+.hf-field-open {
+  border-color: var(--ring-main-color);
+}
+
+.hf-field.hf-field-bad {
+  border-color: var(--ring-error-color);
+  box-shadow: inset 4px 0 0 var(--ring-error-color);
+}
+
+.hf-field-problem {
+  padding: 0 16px 8px;
+  color: var(--ring-error-color);
+  font-weight: var(--ring-font-weight-medium);
+}
+
+.hf-field-problem p {
+  margin: 0;
+}
+
+.hf-field-fixes {
+  padding: 0 16px 12px;
+}
+
+.hf-field-check {
+  color: var(--ring-warning-color);
+}
+
+.hf-field-body {
+  margin: 0 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--ring-line-color);
+}
+
+.hf-field-first {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+
+.hf-field-first > :first-child {
+  flex: 1 1 220px;
+}
+
+.hf-removed {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 4px 16px;
+  border: 1px dashed var(--ring-line-color);
+  border-radius: var(--ring-border-radius);
+  color: var(--ring-secondary-color);
+}
+
+.hf-field-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(164px, 1fr));
+  gap: 0 12px;
+  align-items: start;
+}
+
+.hf-field-notes {
+  margin-bottom: 12px;
+}
+
+.hf-field-notes > :first-child {
+  margin-top: 0;
+}
+
+.hf-field-notes:empty {
+  display: none;
+}
+
+.hf-field-options .hf-row {
+  margin-bottom: 4px;
+}
+
+/* a section that is closed until it is needed; its first line says what it holds */
+.hf-fold > summary {
+  cursor: pointer;
+}
+
+.hf-fold[open] > summary {
+  margin-bottom: 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--ring-line-color);
+}
+
+.hf-fold > summary > h2 {
+  display: inline;
+  margin: 0 8px 0 4px;
+}
+
+.hf-fold > summary:hover > h2 {
+  color: var(--ring-link-hover-color);
+}
+
+.hf-preset-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.hf-preset-row > .hf-field-grid {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* level with the boxes, below their labels */
+.hf-preset-row > .hf-btn-icon {
+  margin-top: 20px;
+}
+
+.hf-details > summary {
+  width: fit-content;
+  padding: 4px 0;
+  color: var(--ring-link-color);
+  cursor: pointer;
+}
+
+.hf-details[open] > summary {
+  margin-bottom: 8px;
+}
+
+.hf-savebar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--ring-line-color);
+}
+
+.hf-dirty {
+  color: var(--ring-secondary-color);
+  font-size: 13px;
+}
+
+.hf-dirty-on {
+  color: var(--ring-text-color);
+  font-weight: var(--ring-font-weight-medium);
+}
+
+.hf-shortcut {
+  margin: 0 0 0 auto;
+}
+
+.hf-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.hf-chip {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 1px 1px 1px 7px;
+  border: 1px solid var(--ring-borders-color);
+  border-radius: var(--ring-border-radius);
+  overflow-wrap: anywhere;
+}
+
+.hf-add-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+/* as high as a label, so that the button stands beside the box and not beside the hint below it */
+.hf-add-row > .hf-btn {
+  margin-top: 22px;
+}
+
+.hf-add-row .hf-control {
+  flex: 1 1 220px;
+  margin-bottom: 0;
+}
+
+.hf-choice-list {
+  display: grid;
+  gap: 2px;
+  max-height: 360px;
+  margin: 0 0 8px;
+  padding: 0;
+  overflow: auto;
+  border: 0;
+}
+
+.hf-choice-compact {
+  max-height: 200px;
+}
+
+.hf-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--ring-border-radius);
+}
+
+.hf-choice:hover {
+  background-color: var(--ring-hover-background-color);
+}
+
+.hf-choice input {
+  flex: none;
+  margin: 3px 0 0;
+}
+
+.hf-choice label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.hf-choice-notes {
+  display: flex;
+  flex-direction: column;
+  font-size: var(--ring-font-size-smaller);
+  line-height: var(--ring-line-height-lowest);
+}
+
+.hf-note-warning {
+  color: var(--ring-warning-color);
+}
+
+.hf-note-error {
+  color: var(--ring-error-color);
+}
+
+.hf-note-info {
+  color: var(--ring-secondary-color);
+}
+
+/* ------------------------------------------------------------------ publish */
+
+.hf-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+}
+
+/* the link and what to do with it, in one line */
+.hf-link-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.hf-link-line > .hf-input {
+  flex: 1 1 320px;
+  width: auto;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.hf-card > .hf-row + .hf-hint,
+.hf-card > .hf-hint + .hf-row,
+.hf-about,
+.hf-setup-ticket {
+  margin-top: 8px;
+}
+
+.hf-progress {
+  display: flex;
+  gap: 12px;
+  padding: 4px 0;
+}
+
+.hf-progress > .hf-spinner {
+  margin-top: 3px;
+}
+
+.hf-progress-text {
+  margin: 0;
+  font-weight: var(--ring-font-weight-medium);
+}
+
+.hf-optional {
+  margin-top: 24px;
+}
+
+.hf-parts {
+  border: 1px solid var(--ring-line-color);
+  border-radius: var(--ring-border-radius);
+}
+
+.hf-part + .hf-part {
+  border-top: 1px solid var(--ring-line-color);
+}
+
+/* the whole row opens the part */
+.hf-part > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 44px;
+  padding: 8px 16px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.hf-part > summary::-webkit-details-marker {
+  display: none;
+}
+
+.hf-part > summary::before {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--ring-link-color);
+  border-bottom: 2px solid var(--ring-link-color);
+  transform: rotate(-45deg);
+}
+
+.hf-part[open] > summary::before {
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.hf-part > summary:hover {
+  background-color: var(--ring-hover-background-color);
+}
+
+.hf-part > summary:focus-visible {
+  outline-offset: -2px;
+}
+
+.hf-part h3 {
+  margin: 0;
+}
+
+.hf-part-state,
+.hf-part > summary > .hf-badge {
+  margin-left: auto;
+}
+
+.hf-part-state {
+  color: var(--ring-secondary-color);
+  font-size: var(--ring-font-size-smaller);
+  overflow-wrap: anywhere;
+}
+
+.hf-part-body {
+  padding: 4px 16px 16px 36px;
+}
+
+.hf-part-body h4 {
+  margin: 20px 0 8px;
+  font-size: var(--ring-font-size);
+  font-weight: var(--ring-font-weight-bold);
+  line-height: var(--ring-line-height);
+}
+
+.hf-part-body > h4:first-child {
+  margin-top: 4px;
+}
+
+.hf-part-body .hf-code {
+  margin-top: 8px;
+}
+
+.hf-part-body > .hf-add-row:last-child {
+  margin: 20px 0 0;
+}
+
+
+/* ------------------------------------------------------------------ small screens and motion */
+
+@media (max-width: 640px) {
+  .hf-app {
+    padding: 12px;
+  }
+
+  .hf-card {
+    padding: 12px;
+  }
+
+  .hf-dialog-title,
+  .hf-dialog-body,
+  .hf-dialog-actions {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  .hf-shortcut {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+  }
+
+  .hf-spinner,
+  .hf-btn-busy::after {
+    animation-duration: 2.4s;
+  }
+}
+
+.hf-warning-text {
+  color: var(--ring-warning-color);
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------------ the names on the direct link */
+
+.hf-looks {
+  max-height: none;
+  margin: 4px 0 12px;
+  overflow: visible;
+}
+
+.hf-looks > legend {
+  padding: 0;
+}
+
+.hf-look {
+  align-items: flex-start;
+  padding-right: 0;
+  padding-left: 0;
+}
+
+.hf-look > label {
+  flex: 1 1 auto;
+}
+
+.hf-look-title {
+  display: block;
+  font-weight: var(--ring-font-weight-medium);
+}
+
+.hf-example {
+  flex: 0 0 168px;
+  padding: 6px 8px;
+  border: 1px dashed var(--ring-line-color);
+  border-radius: var(--ring-border-radius);
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.hf-example-text,
+.hf-example-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hf-example-text {
+  margin-bottom: 4px;
+  font-weight: var(--ring-font-weight-bold);
+}
+
+.hf-example-name {
+  color: var(--ring-secondary-color);
+}
+
+.hf-example-box {
+  display: block;
+  height: 12px;
+  margin-top: 2px;
+  border: 1px solid var(--ring-borders-color);
+  border-radius: 3px;
+}
+
+.hf-cost {
+  margin: 8px 0;
+}
+
+.hf-look-option > .hf-cost {
+  margin: 0 0 8px 21px;
+}
+
+.hf-cost > p {
+  margin-bottom: 4px;
+}
+
+.hf-cost .hf-names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-height: 120px;
+  margin: 0 0 8px;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.hf-cost .hf-names > li {
+  max-width: 100%;
+  padding: 1px 6px;
+  border-radius: var(--ring-border-radius);
+  background-color: var(--ring-tag-background-color);
+  font-weight: normal;
+  overflow-wrap: anywhere;
+}
+
+.hf-points {
+  padding-left: 18px;
+}
+
+.hf-points > li {
+  margin-bottom: 4px;
+}
+
+@media (max-width: 560px) {
+  .hf-example {
+    display: none;
+  }
+}

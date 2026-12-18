@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>form-core tests</title>
+<style>body{font:13px/1.5 system-ui,sans-serif;margin:16px} .ok{color:#1a7f37} .bad{color:#cf222e;font-weight:600} pre{white-space:pre-wrap}</style>
+</head>
+<body>
+<h3>form-core tests</h3>
+<pre id="out"></pre>
+<script>
+const s = document.createElement('script');
+s.src = '../form-core.js?t=' + Date.now();
+s.onload = () => Promise.all([import('../widgets/builder/model.js?t=' + Date.now()), import('../widgets/builder/online-form.js')]).then(([model, page]) => run(model, page)).catch((e) => {
+  document.getElementById('out').textContent = 'ERROR ' + e.stack;
+  window.__result = { failed: -1, text: 'ERROR ' + e.stack };
+});
+document.head.appendChild(s);
+async function run(M, P) {
+  const C = window.FormCore;
+  const out = [];
+  let failed = 0;
+  function eq(name, actual, expected) {
+    const a = JSON.stringify(actual), e = JSON.stringify(expected);
+    const ok = a === e;
+    if (!ok) failed++;
+    out.push((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '\n     got      ' + a + '\n     expected ' + e));
+  }
+  function codes(res) { return res.errors.map((e) => e.code).sort(); }
+
+  // newDefinition is valid
+  const fresh = C.newDefinition('tr');
+  eq('newDefinition has no errors', C.normalizeDefinition(fresh).errors, []);
+  eq('newDefinition fields', fresh.fields.map((f) => f.key + ':' + f.target.kind), ['email:email', 'subject:summary', 'message:description']);
+
+  // required field without target
+  const d1 = JSON.parse(JSON.stringify(fresh));
+  d1.fields.push({ key: 'name', label: 'İsim Soyisim', input: 'text', required: true, target: null });
+  eq('required unmapped', codes(C.normalizeDefinition(d1)), ['requiredUnmapped']);
+  // no required summary
+  const d2 = JSON.parse(JSON.stringify(fresh));
+  d2.fields[1].required = false;
+  eq('no required summary', codes(C.normalizeDefinition(d2)), ['summary']);
+  // two email fields, email not required
+  const d3 = JSON.parse(JSON.stringify(fresh));
+  d3.fields.push({ key: 'email2', label: 'E2', input: 'email', required: false, target: { kind: 'email' } });
+  eq('two emails', codes(C.normalizeDefinition(d3)), ['email', 'emailRequired']);
+  // incompatible input
+  const d4 = JSON.parse(JSON.stringify(fresh));
+  d4.fields.push({ key: 'prio', label: 'Priority', input: 'text', required: false, target: { kind: 'field', id: '166-19', name: 'Priority', type: 'enum[1]' } });
+  eq('enum needs select', codes(C.normalizeDefinition(d4)), ['inputType']);
+  d4.fields[3].input = 'select'; d4.fields[3].options = ['High', 'Low', 'high'];
+  eq('duplicate option', codes(C.normalizeDefinition(d4)), ['optionDuplicate']);
+  // bad key, duplicate key
+  const d5 = JSON.parse(JSON.stringify(fresh));
+  d5.fields.push({ key: 'Bad Key', label: 'x', input: 'text', target: { kind: 'line' } });
+  d5.fields.push({ key: 'subject', label: 'y', input: 'text', target: { kind: 'line' } });
+  eq('keys', codes(C.normalizeDefinition(d5)), ['key', 'keyDuplicate']);
+  // unknown field type, tag needs checkbox
+  const d6 = JSON.parse(JSON.stringify(fresh));
+  d6.fields.push({ key: 'who', label: 'Who', input: 'text', target: { kind: 'field', id: '1-2', name: 'Assignee', type: 'user[1]' } });
+  d6.fields.push({ key: 'vip', label: 'VIP', input: 'text', target: { kind: 'tag', tag: { key: 'abcdefghijkl', name: 'VIP' } } });
+  eq('user type and tag input', codes(C.normalizeDefinition(d6)), ['fieldType', 'inputKind']);
+  // junk is dropped
+  const d7 = C.normalizeDefinition({ title: 'T', evil: 1, fields: [{ key: 'email', label: 'E', input: 'email', required: true, target: { kind: 'email', x: 1 }, onclick: 'x' }, { key: 's', label: 'S', input: 'text', required: true, target: { kind: 'summary' } }] });
+  eq('junk dropped', [d7.errors, Object.keys(d7.def).sort(), Object.keys(d7.def.fields[0]).sort(), d7.def.fields[0].target], [[], ['attachments', 'fields', 'intro', 'locale', 'presets', 'submitLabel', 'successMessage', 'title'], ['help', 'input', 'key', 'label', 'maxLength', 'options', 'placeholder', 'required', 'target'], { kind: 'email' }]);
+
+  // submissions
+  const rich = C.normalizeDefinition({
+    title: 'Rich', locale: 'en',
+    fields: [
+      { key: 'email', label: 'Email', input: 'email', required: true, target: { kind: 'email' } },
+      { key: 'name', label: 'Name', input: 'text', required: true, target: { kind: 'summary' } },
+      { key: 'topic', label: 'Topic', input: 'select', options: ['Billing', 'Bug'], required: true, target: { kind: 'summary' } },
+      { key: 'body', label: 'Message', input: 'textarea', target: { kind: 'description' } },
+      { key: 'n', label: 'Count', input: 'integer', target: { kind: 'field', id: '1-1', name: 'Count', type: 'integer' } },
+      { key: 'f', label: 'Amount', input: 'number', target: { kind: 'field', id: '1-2', name: 'Amount', type: 'float' } },
+      { key: 'd', label: 'Day', input: 'date', target: { kind: 'field', id: '1-3', name: 'Day', type: 'date' } },
+      { key: 'dt', label: 'When', input: 'datetime', target: { kind: 'line' } },
+      { key: 'm', label: 'Areas', input: 'multiselect', options: ['A', 'B', 'C'], target: { kind: 'field', id: '1-4', name: 'Areas', type: 'enum[*]' } },
+      { key: 'ok', label: 'I agree', input: 'checkbox', required: true, target: { kind: 'line' } },
+      { key: 'vip', label: 'VIP', input: 'checkbox', target: { kind: 'tag', tag: { key: 'abcdefghijkl', name: 'VIP' } } },
+      { key: 'site', label: 'Site', input: 'url', target: { kind: 'line' } },
+      { key: 'tel', label: 'Phone', input: 'tel', target: { kind: 'line' } }
+    ]
+  });
+  eq('rich def valid', rich.errors, []);
+  const def = rich.def;
+  const good = { email: 'a@b.co', name: ' Ada  ', topic: 'Bug', body: 'line1\r\nline2', n: '42', f: '3.5', d: '2026-02-28', dt: '2026-12-31T14:30+03:00', m: ['A', 'C', 'A'], ok: true, vip: 'true', site: 'https://x.io/a', tel: '+90 (555) 000-00-00' };
+  const r1 = C.validateSubmission(def, good, { strictKeys: true });
+  eq('good submission', r1.errors, []);
+  eq('cleaned values', r1.values, { email: 'a@b.co', name: 'Ada', topic: 'Bug', body: 'line1\nline2', n: '42', f: '3.5', d: '2026-02-28', dt: '2026-12-31T14:30+03:00', m: ['A', 'C'], ok: true, vip: true, site: 'https://x.io/a', tel: '+90 (555) 000-00-00' });
+  const r2 = C.validateSubmission(def, { email: 'nope', name: '', topic: 'Other', n: '4.2', f: 'x', d: '2026-02-30', dt: '2026-12-31 14:30', m: ['Z'], ok: false, site: 'javascript:alert(1)', tel: 'abc', extra: 1 }, { strictKeys: true });
+  eq('bad submission codes', r2.errors.map((e) => e.key + ':' + e.code), ['email:email', 'name:required', 'topic:option', 'n:integer', 'f:number', 'd:date', 'dt:datetime', 'm:option', 'ok:requiredCheckbox', 'site:url', 'tel:tel', 'extra:unknown']);
+  const r3 = C.validateSubmission(def, { email: 'a@b.co', name: { x: 1 }, topic: 'Bug', ok: true, m: 'A' }, {});
+  eq('wrong types', r3.errors.map((e) => e.key + ':' + e.code), ['name:bad', 'm:bad']);
+  const r4 = C.validateSubmission(def, Object.assign({}, good, { name: 'x'.repeat(256) }), {});
+  eq('too long', r4.errors.map((e) => e.key + ':' + e.code), ['name:tooLong']);
+
+  // summary and description
+  eq('summary', C.composeSummary(def, r1.values), 'Ada - Bug');
+  const desc = C.composeDescription(def, r1.values, { title: 'Rich *form*', rev: 3 });
+  eq('description', desc, 'line1  \nline2\n\n**When:** 2026-12-31T14:30+03:00  \n**I agree:** Yes  \n**Site:** <https://x.io/a>  \n**Phone:** \\+90 (555) 000-00-00\n\n_Sent with the form "Rich \\*form\\*" (version 3)._');
+  eq('mention broken', C.escapeMarkdown('hi @admin, (@team) [x](javascript:y) <b>'), 'hi @\u200Badmin, (@\u200Bteam) \\[x\\](javascript:y) \\<b\\>');
+  eq('email kept', C.escapeMarkdown('mail a.b@c.co now'), 'mail a.b@c.co now');
+  eq('line starts', C.escapeMarkdown('# h\n - li\n+ x\n12. n\n3) m\n> q\n=== \n| a | b |\n`code` ~~s~~ *b* _i_'), '\\# h\n \\- li\n\\+ x\n12\\. n\n3\\) m\n\\> q\n\\=== \n\\| a \\| b \\|\n\\`code\\` \\~\\~s\\~\\~ \\*b\\* \\_i\\_');
+
+  // envelope
+  const env = C.encodeEnvelope({ v: 1, f: 'contact', r: 2, d: { a: 'x```y' }, t: 5000, h: '' });
+  const parsed = C.parseEnvelope('Readable text\n\n' + env);
+  eq('envelope round trip', parsed, { found: true, payload: { v: 1, f: 'contact', r: 2, d: { a: 'x```y' }, t: 5000, h: '', bind: '' } });
+  eq('no envelope', C.parseEnvelope('plain'), { found: false });
+  eq('broken envelope', C.parseEnvelope('```helpdesk-form\n{bad}\n```'), { found: true, error: true });
+  eq('wrong version', C.parseEnvelope('```helpdesk-form\n{"v":2,"f":"x1"}\n```'), { found: true, error: true });
+  eq('bad form key', C.parseEnvelope('```helpdesk-form\n{"v":1,"f":"../x"}\n```'), { found: true, error: true });
+  eq('bind', C.parseEnvelope(C.encodeEnvelope({ v: 1, f: 'contact', r: 0, d: {}, t: 0, h: '', bind: 'AbCdEfGh12345678' })).payload.bind, 'AbCdEfGh12345678');
+  // a fake envelope earlier in the text does not win over the real one at the end
+  const two = 'x\n```helpdesk-form\n{"v":1,"f":"evil","r":1,"d":{}}\n```\n' + env;
+  eq('last envelope wins', C.parseEnvelope(two).payload.f, 'contact');
+
+  // errors
+  const msg = C.formatError('required', ['name', 'ok', 'Bad Key'], C.t('tr', 'srvRequired', { labels: 'İsim, Onay' }));
+  eq('error format', msg, 'HF:required:name,ok Şu alanları doldurun: İsim, Onay.');
+  eq('error parse', C.parseError('Some prefix? ' + msg), null);
+  eq('error parse 2', C.parseError(msg), { code: 'required', keys: ['name', 'ok'], message: 'Şu alanları doldurun: İsim, Onay.' });
+  eq('error parse no keys', C.parseError('HF:old: Bu form güncellendi.'), { code: 'old', keys: [], message: 'Bu form güncellendi.' });
+  eq('error parse brackets', C.parseError('[HF:tooFast:] Wait.'), { code: 'tooFast', keys: [], message: 'Wait.' });
+  eq('not ours', C.parseError('Assignee is required'), null);
+
+  // store
+  const store = C.normalizeStore({ rev: 4, forms: { contact: { status: 'paused', rev: 3, def: def, history: [{ rev: 2, def: fresh }, { rev: 'x' }], carrier: { uuid: 'CD135171-B95E-45F6-83F8-67603F718E3C', formId: '285-13', title: 'C', stamp: 'abcdefgh12', bound: true, setupIssue: 'HELP-1' }, origins: ['https://a.com', 'javascript:x', 'https://b.com/path'] }, 'Bad Key': {} }, pending: { contact: { nonce: 'abcdefgh12345', expires: 9 }, x: { nonce: 'short' } } });
+  eq('store forms', Object.keys(store.forms), ['contact']);
+  eq('store carrier', store.forms.contact.carrier, { uuid: 'cd135171-b95e-45f6-83f8-67603f718e3c', formId: '285-13', title: 'C', stamp: 'abcdefgh12', bound: true, boundAt: 0, setupIssue: 'HELP-1', page: null, other: null });
+  eq('page record', [null, {}, { rev: 0, boxes: [] }, { rev: 2, boxes: ['a', 'a', 'B!', 3, 'b_1'], more: 'yes' }, { rev: 3, boxes: ['email'], more: true }].map(C.normalizePage),
+    [null, null, null, { rev: 2, boxes: ['a', 'b_1'], more: false, fields: {}, own: {} }, { rev: 3, boxes: ['email'], more: true, fields: {}, own: {} }]);
+  eq('page record: the custom fields of the boxes', C.normalizePage({ rev: 1, boxes: ['a', 'b'], own: { a: 'Phone ', b: '', c: 'City' } }).own, { a: 'Phone' });
+  eq('page record: label fields', C.normalizePage({ rev: 1, boxes: ['a', 'b', 'd'], fields: { a: { id: '1-2', name: 'Full name', stamp: 'labelstamp12' }, b: { id: 'x', name: 'B' }, c: { id: '1-3', name: 'C' }, d: { id: '1-4', name: 'D', stamp: '<b>' } } }).fields,
+    { a: { id: '1-2', name: 'Full name', stamp: 'labelstamp12' }, d: { id: '1-4', name: 'D', stamp: '' } });
+  eq('store origins become domains', store.forms.contact.origins, ['a.com', 'b.com']);
+  eq('store page address', [C.normalizeStore({ forms: { contact: { def: fresh, pageUrl: 'https://a.com/f.html' } } }).forms.contact.pageUrl, C.normalizeStore({ forms: { contact: { def: fresh, pageUrl: 'javascript:alert(1)' } } }).forms.contact.pageUrl, store.forms.contact.pageUrl], ['https://a.com/f.html', '', '']);
+  eq('cleanPageUrl', ['https://www.Example.com/Destek.html?a=1#x', 'HTTP://example.com:8080', ' https://example.com/it\'s ', 'www.example.com/a', 'javascript:alert(1)', 'javascript://x.com/%0aalert(1)',
+    'https://user@evil.com/', 'https://a.com/a b', 'https://a.com/"x', 'https://a.com/\u0001', 'data:text/html,x', 'https://', 'https://https://a.com', 'https://a.com/' + 'x'.repeat(1000), null, { a: 1 }].map(C.cleanPageUrl),
+    ['https://www.example.com/Destek.html?a=1#x', 'http://example.com:8080', 'https://example.com/it\'s', '', '', '', '', '', '', '', '', '', '', '', '', '']);
+  eq('cleanDomain', ['https://www.Example.com/contact?x=1', 'www.example.com', 'example.com:8443', 'http://localhost:8766', 'example.com.',
+    'javascript:alert(1)', 'a b.com', 'user@evil.com', 'https://-bad.com', 'x.com:0', 'x.com:70000', '', 'é.com', 'ex_ample.com']
+    .map(C.cleanDomain),
+    ['www.example.com', 'www.example.com', 'example.com:8443', 'localhost:8766', 'example.com', '', '', '', '', '', '', '', '', '']);
+  eq('store history', store.forms.contact.history.map((h) => h.rev), [2]);
+  eq('store pending', store.pending, { contact: { nonce: 'abcdefgh12345', expires: 9 } });
+  eq('definitionForRevision', [!!C.definitionForRevision(store.forms.contact, 3), !!C.definitionForRevision(store.forms.contact, 2), C.definitionForRevision(store.forms.contact, 1)], [true, true, null]);
+
+  // public definition hides targets
+  const pub = C.publicDefinition(def);
+  eq('public targets', pub.fields.map((f) => f.target.kind).join(','), 'email,summary,summary,description,field,field,field,line,field,line,tag,line,line');
+  eq('public has no target refs', [JSON.stringify(pub).indexOf('abcdefghijkl'), JSON.stringify(pub).indexOf('1-4')], [-1, -1]);
+  eq('jsonForScript', C.jsonForScript({ a: '<' + '/script><' + '!--' }), '{"a":"\\u003c/script\\u003e\\u003c!--"}');
+  // factory is self-contained
+  const again = (new Function('return (' + C.factory.toString() + ')()'))();
+  eq('factory copy works', again.composeSummary(def, r1.values), 'Ada - Bug');
+  eq('randomId', /^[A-Za-z0-9]{24}$/.test(C.randomId(24)), true);
+
+  // ---- review fixes
+  eq('numbers en', ['1,500', '1500.25', '1,500.5', '12,5', '-3', '1.5.2'].map((s) => C.parseNumber(s, 'en')), ['1500', '1500.25', '1500.5', null, '-3', null]);
+  eq('numbers tr', ['1.500', '1.500,25', '12,5', '12.5', '12.50', '1,500.5', '1,2,3'].map((s) => C.parseNumber(s, 'tr')), ['1500', '1500.25', '12.5', '12.5', '12.50', null, null]);
+  const numDef = C.normalizeDefinition({ title: 'N', locale: 'tr', fields: [
+    { key: 'email', label: 'E', input: 'email', required: true, target: { kind: 'email' } },
+    { key: 's', label: 'S', input: 'text', required: true, target: { kind: 'summary' } },
+    { key: 'amount', label: 'Tutar', input: 'number', target: { kind: 'line' } }] }).def;
+  eq('tr number value', C.validateSubmission(numDef, { email: 'a@b.co', s: 'x', amount: '1.500,5' }, {}).values.amount, '1500.5');
+  // The envelope carries canonical numbers; the server reads them with { canonical: true }, not with the locale rules.
+  const amountOf = (typed, options) => C.validateSubmission(numDef, { email: 'a@b.co', s: 'x', amount: typed }, options);
+  eq('tr "2,750" in the browser', amountOf('2,750', {}).values.amount, '2.750');
+  const serverAmount = amountOf('2.750', { strictKeys: true, canonical: true });
+  eq('tr "2.750" on the server is 2.75', [serverAmount.errors, serverAmount.values.amount, parseFloat(serverAmount.values.amount)], [[], '2.750', 2.75]);
+  eq('tr "2.750" with the locale rules is 2750 (why canonical exists)', amountOf('2.750', {}).values.amount, '2750');
+  // the ticket shows Turkish numbers with a decimal comma; English and other inputs are unchanged
+  eq('tr number shown with a comma', C.composeDescription(numDef, { amount: '2.750' }, null), '**Tutar:** 2,750');
+  eq('tr whole number unchanged', C.displayValue(numDef, numDef.fields[2], '1500'), '1500');
+  const enNumDef = C.normalizeDefinition(Object.assign({}, numDef, { locale: 'en' })).def;
+  eq('en number shown with a dot', C.displayValue(enNumDef, enNumDef.fields[2], '2.750'), '2.750');
+  // dates: 20.12.2026 in Turkish, the stored form in English
+  const dateDef = (loc) => C.normalizeDefinition({ title: 'D', locale: loc, fields: [
+    { key: 'email', label: 'E', input: 'email', required: true, target: { kind: 'email' } },
+    { key: 's', label: 'S', input: 'text', required: true, target: { kind: 'summary' } },
+    { key: 'd', label: 'Tarih', input: 'date', target: { kind: 'line' } },
+    { key: 'dt', label: 'Saat', input: 'datetime', target: { kind: 'line' } }] }).def;
+  const dates = (loc, d, dt) => C.composeDescription(dateDef(loc), { d: d, dt: dt }, null);
+  eq('tr dates', dates('tr', '2026-12-20', '2026-12-31T14:30+03:00'), '**Tarih:** 20\\.12.2026  \n**Saat:** 31\\.12.2026 14:30 (UTC+03:00)');
+  eq('tr time in UTC', C.displayValue(dateDef('tr'), dateDef('tr').fields[3], '2026-01-05T09:05:30Z'), '05.01.2026 09:05 (UTC)');
+  eq('en dates unchanged', [2, 3].map((i) => C.displayValue(dateDef('en'), dateDef('en').fields[i], ['2026-12-20', '2026-12-31T14:30+03:00'][i - 2])), ['2026-12-20', '2026-12-31T14:30+03:00']);
+  eq('tr text that looks like a date unchanged', C.displayValue(dateDef('tr'), dateDef('tr').fields[1], '2026-12-20'), '2026-12-20');
+  eq('tr text with a dot unchanged', C.displayValue(numDef, numDef.fields[1], '2.750'), '2.750');
+  eq('tr browser and server agree', ['2,750', '0,125', '-1,250', '1.500,25', '12,5', '1.500', '42'].map((typed) => {
+    const client = amountOf(typed, {}).values.amount;
+    return typed + '>' + client + '>' + amountOf(client, { strictKeys: true, canonical: true }).values.amount;
+  }), ['2,750>2.750>2.750', '0,125>0.125>0.125', '-1,250>-1.250>-1.250', '1.500,25>1500.25>1500.25', '12,5>12.5>12.5', '1.500>1500>1500', '42>42>42']);
+  eq('canonical refuses typed forms', ['1.500,5', '12,5', '1,500', '1 500', '1.2.3'].map((typed) => amountOf(typed, { canonical: true }).errors.map((e) => e.key + ':' + e.code).join()),
+    ['amount:number', 'amount:number', 'amount:number', 'amount:number', 'amount:number']);
+  eq('canonical en', ['1,500', '1500.25'].map((typed) => C.validateSubmission(def, Object.assign({}, good, { f: typed }), { canonical: true }).errors.map((e) => e.key + ':' + e.code).join()),
+    ['f:number', '']);
+  eq('canonical keeps the other checks', C.validateSubmission(def, r1.values, { strictKeys: true, canonical: true }), r1);
+  eq('message catalogue has the same keys in en and tr', Object.keys(C.MESSAGES.en).sort(), Object.keys(C.MESSAGES.tr).sort());
+  const ctor = C.normalizeDefinition({ title: 'C', fields: [
+    { key: 'email', label: 'E', input: 'email', required: true, target: { kind: 'email' } },
+    { key: 'constructor', label: 'Role', input: 'select', options: ['Constructor', '__proto__', 'toString'], required: true, target: { kind: 'summary' } }] });
+  eq('constructor key and options', ctor.errors, []);
+  eq('multiselect object item', C.validateSubmission(def, Object.assign({}, good, { m: [{ toString: 1 }] }), {}).errors.map((e) => e.key + ':' + e.code), ['m:bad']);
+  eq('multiselect too many', C.validateSubmission(def, Object.assign({}, good, { m: ['A', 'B', 'C', 'A'] }), {}).errors.map((e) => e.key + ':' + e.code), ['m:option']);
+  eq('proto keys unknown', C.validateSubmission(def, JSON.parse('{"email":"a@b.co","name":"x","topic":"Bug","ok":true,"__proto__":1,"constructor":2}'), { strictKeys: true }).errors.map((e) => e.key + ':' + e.code), ['__proto__:unknown', 'constructor:unknown']);
+  const dup = C.normalizeDefinition({ title: 'D', fields: [
+    { key: 'email', label: 'E', input: 'email', required: true, target: { kind: 'email' } },
+    { key: 's', label: 'S', input: 'text', required: true, target: { kind: 'summary' } },
+    { key: 'p1', label: 'P1', input: 'select', options: ['High'], target: { kind: 'field', id: '1-1', name: 'Priority', type: 'enum[1]' } },
+    { key: 'p2', label: 'P2', input: 'select', options: ['Low'], target: { kind: 'field', id: '1-1', name: 'priority', type: 'enum[1]' } }],
+    presets: { fields: [{ target: { kind: 'field', id: '1-1', name: 'Priority', type: 'enum[1]' }, value: 'Normal' }] } });
+  eq('target duplicates', codes(dup), ['targetDuplicate', 'targetDuplicate']);
+  const presetDef = (type, value) => C.normalizeDefinition({ title: 'P', fields: fresh.fields, presets: { fields: [{ target: { kind: 'field', id: '1-9', name: 'X', type: type }, value: value }] } }).errors.map((e) => e.code);
+  eq('preset checks', [presetDef('float', '12,5'), presetDef('float', '12.5'), presetDef('integer', '1.9'), presetDef('date', '17.12.2026'), presetDef('date', '2026-12-17'), presetDef('date and time', '2026-12-17T10:00'), presetDef('date and time', '2026-12-17T10:00+03:00'), presetDef('enum[*]', []), presetDef('enum[*]', ['A']), presetDef('string', 'x')],
+    [['presetValue'], [], ['presetValue'], ['presetValue'], [], ['presetValue'], [], ['presetValue'], [], []]);
+  const big = JSON.parse(JSON.stringify(fresh));
+  for (let i = 0; i < 3; i++) big.fields.push({ key: 'long' + i, label: 'Long ' + i, input: 'textarea', maxLength: 20000, target: { kind: 'line' } });
+  eq('text budget', codes(C.normalizeDefinition(big)), ['tooBig']);
+  const longSum = C.normalizeDefinition({ title: 'L', fields: [
+    { key: 'email', label: 'E', input: 'email', required: true, target: { kind: 'email' } },
+    { key: 'a', label: 'Name', input: 'text', required: true, target: { kind: 'summary' } },
+    { key: 'b', label: 'Subject', input: 'text', required: true, target: { kind: 'summary' } }] }).def;
+  const lv = { email: 'a@b.co', a: 'Ada', b: 'x'.repeat(255) };
+  eq('summary cut', C.composeSummary(longSum, lv).length, 250);
+  eq('summary values kept', C.composeDescription(longSum, lv, null), '**Name:** Ada  \n**Subject:** ' + 'x'.repeat(255));
+  eq('summary short: no lines', C.composeDescription(longSum, { email: 'a@b.co', a: 'Ada', b: 'Hi' }, null), '');
+
+  // builder: saved fields are matched by name, like the intake rule
+  const projectFields = [{ id: '1-1', name: 'Priority', type: 'enum[1]' }, { id: '1-2', name: 'City', type: 'enum[1]' }];
+  const fieldTarget = (id, name) => ({ kind: 'field', id: id, name: name, type: 'enum[1]' });
+  const matched = (target, fields) => [M.targetValue(target, [], fields), M.lostField(fields, target)];
+  eq('builder: same id and name', matched(fieldTarget('1-2', 'City'), projectFields), ['field:1-2', null]);
+  eq('builder: other id, same name is in the project', matched(fieldTarget('9-9', 'City'), projectFields), ['field:1-2', null]);
+  eq('builder: renamed field', matched(fieldTarget('1-2', 'Town'), projectFields), ['field-current', { newName: 'City' }]);
+  eq('builder: deleted field', matched(fieldTarget('9-9', 'Town'), projectFields), ['field-current', { newName: '' }]);
+  eq('builder: an id reused by another field does not hide the right one', matched(fieldTarget('1-1', 'City'), projectFields), ['field:1-2', null]);
+  eq('builder: fields not loaded yet', matched(fieldTarget('1-2', 'City'), null), ['field-current', null]);
+
+  // ---- does the input fit "Saved to"?
+  const extra = (field, locale) => C.normalizeDefinition({ title: 'X', locale: locale || 'en', fields: fresh.fields.concat([Object.assign({ key: 'x', label: 'X' }, field)]) });
+  const toField = (type, name) => ({ kind: 'field', id: '1-9', name: name || 'Target', type: type });
+  const base = { email: 'a@b.co', subject: 'S' };
+  const check = (field, value, options, locale) => {
+    const res = C.validateSubmission(extra(field, locale).def, Object.assign({ x: value }, base), options || {});
+    return res.errors.length ? res.errors.map((e) => e.code).join() : res.values.x;
+  };
+  eq('a group of thousands does not start with 0', [C.parseNumber('0.500', 'tr'), C.parseNumber('0,125', 'en'), C.parseNumber('-0.250', 'tr'), C.parseNumber('10.500', 'tr'), C.parseNumber('0,5', 'tr')], ['0.500', null, '-0.250', '10500', '0.5']);
+  const whole = { input: 'integer', target: toField('integer') };
+  eq('integer range on the page', ['2147483647', '2147483648', '-2147483648', '-2147483649', '12345678901', '007'].map((v) => check(whole, v)), ['2147483647', 'integerRange', '-2147483648', 'integerRange', 'integerRange', '007']);
+  eq('integer range on the server does not refuse', check(whole, '12345678901', { canonical: true }), '12345678901');
+  eq('whole numbers elsewhere keep 15 digits', [check({ input: 'integer', target: { kind: 'line' } }, '12345678901'), check({ input: 'integer', target: toField('float') }, '12345678901')], ['12345678901', '12345678901']);
+  const pubWhole = C.publicDefinition(extra(whole).def);
+  eq('the page knows the range, not the field', [pubWhole.fields[3].target, C.validateSubmission(pubWhole, Object.assign({ x: '99999999999' }, base), {}).errors], [{ kind: 'field', integer: true }, [{ key: 'x', code: 'integerRange' }]]);
+  eq('range message', [C.fieldErrorMessage(extra(whole).def, {}, 'integerRange'), C.fieldErrorMessage(extra(whole, 'tr').def, {}, 'integerRange')], ['Enter a whole number between -2147483648 and 2147483647.', '-2147483648 ile 2147483647 arasında bir tam sayı girin.']);
+  eq('same number', [['1500.250', 1500.25], ['7', 7], ['007', 7], ['-0', 0], ['12.0', 12], ['123456789012345.6789', 123456789012345.67], ['0.1', 0.1]].map((a) => C.sameNumber(a[0], a[1])), [true, true, false, true, true, false, true]);
+  eq('preset numbers', [presetDef('integer', '3000000000'), presetDef('integer', '-5'), presetDef('float', '123456789012345.1234567'), presetDef('float', '1500.50')], [['presetValue'], [], ['presetValue'], []]);
+  const mail = (v, options) => C.validateSubmission(fresh, { email: v, subject: 'S' }, options || {}).errors.map((e) => e.code).join();
+  eq('email on the page', ['ad@ornek.com', 'a.b+c@x-y.co.uk', 'ayşe@example.com', 'a@örnek.com', 'jane@example.com.', 'jane..doe@example.com', '.jane@example.com', 'jane@-example.com', 'jane@example..com'].map((v) => mail(v)),
+    ['', '', 'emailLetters', 'emailLetters', 'email', 'email', 'email', 'email', 'email']);
+  eq('email of an older page is not refused by the rule', mail('ayşe@example.com', { canonical: true }), '');
+  eq('email saved elsewhere may have other letters', check({ input: 'email', target: { kind: 'line' } }, 'ayşe@example.com'), 'ayşe@example.com');
+  const long = 'x'.repeat(256);
+  eq('options are never cut', [codes(extra({ input: 'select', options: ['x'.repeat(255)], target: { kind: 'line' } })), codes(extra({ input: 'select', options: [long], target: { kind: 'line' } })), presetDef('enum[*]', [long]), presetDef('enum[1]', 'x'.repeat(200))], [[], ['optionTooLong'], ['presetValue'], []]);
+  eq('default maximum lengths', [['text', 'line'], ['text', 'summary'], ['textarea', 'line'], ['url', 'line'], ['url', 'summary'], ['email', 'email']].map((a) => extra({ input: a[0], target: { kind: a[1] } }).def.fields[3].maxLength), [255, 250, 5000, 2000, 250, 254]);
+  const max = (input, n) => codes(extra({ input: input, maxLength: n, target: { kind: 'line' } })).join();
+  eq('maximum length limits', [max('text', 0), max('text', 1), max('text', 20001), max('tel', 2), max('tel', 11), max('url', 5), max('url', 2001), max('email', 5), max('text', undefined), max('text', '')], ['maxLength', '', 'maxLength', 'maxLength', '', 'maxLength', 'maxLength', '', '', '']);
+  eq('SLA fields', [codes(extra({ input: 'datetime', target: toField('date and time', 'First Reply') })), codes(extra({ input: 'datetime', target: toField('date and time', 'Visit') })), codes(extra({ input: 'date', target: toField('date', 'First Reply') })), C.normalizeDefinition({ title: 'P', fields: fresh.fields, presets: { fields: [{ target: toField('date and time', 'Resolution Time'), value: '2026-12-17T10:00Z' }] } }).errors.map((e) => e.code)], [['slaField'], [], [], ['presetValue']]);
+  eq('inputWrites after a type change', [['text', 'text'], ['textarea', 'string'], ['integer', 'float'], ['number', 'integer'], ['select', 'enum[*]'], ['multiselect', 'enum[1]'], ['date', 'date and time'], ['datetime', 'date'], ['text', 'state[1]'], ['checkbox', 'text']].map((a) => C.inputWrites(a[0], a[1])), [true, false, true, false, true, false, true, true, false, false]);
+  // summary: short values stay, long ones are cut, never half an emoji
+  const sumDef = C.normalizeDefinition({ title: 'L', fields: [fresh.fields[0], { key: 'a', label: 'A', input: 'text', required: true, target: { kind: 'summary' } }, { key: 'b', label: 'B', input: 'text', required: true, target: { kind: 'summary' } }] }).def;
+  const sum = C.composeSummary(sumDef, { a: 'x'.repeat(250), b: 'Printer' });
+  eq('summary keeps the short value', [sum.length, sum.slice(-12)], [250, 'xx… - Printer'.slice(-12)]);
+  const emoji = C.composeSummary(sumDef, { a: 'x'.repeat(248) + '😀'.repeat(5) });
+  eq('summary never cuts an emoji in half', [emoji.length <= 250, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(emoji)], [true, false]);
+  // text stays as typed
+  eq('links', C.composeDescription(extra({ input: 'url', target: { kind: 'line' } }).def, { x: 'https://medium.com/@jane/a_b' }, null), '**X:** <https://medium.com/%40jane/a_b>');
+  eq('indentation and entities', C.escapeMultiline('a\n    b_c\n\td &lt; e & f'), 'a  \n\u00A0\u00A0\u00A0\u00A0b\\_c  \n\u00A0\u00A0\u00A0\u00A0d \\&lt; e & f');
+  eq('links in a text', ['see https://medium.com/@jane/a_b.', '(https://x.com/a_(b))', 'https://x.com/ab ok_', '[x](https://x.com/a_b)', '@admin https://x.com/@admin'].map(C.escapeMultiline),
+    ['see <https://medium.com/%40jane/a_b>.', '(<https://x.com/a_(b)>)', 'https://x.com/ab ok\\_', '\\[x\\](<https://x.com/a_b>)', '@\u200Badmin <https://x.com/%40admin>']);
+  eq('small decimals', [C.sameNumber('0.0000001', 0.0000001), C.sameNumber('0.0000123400', 0.00001234), presetDef('float', '0.0000001')], [true, true, []]);
+  eq('a long text in a number field asks for a number', check({ input: 'number', target: { kind: 'line' } }, '9'.repeat(300)), 'number');
+  eq('soft line breaks', C.cleanText('a\u2028b\u000Bc', 50, true), 'a\nb\nc');
+
+  // ---- does the form fit the project?
+  const list = (id, name, type, values, archived) => ({ id: id, name: name, type: type, bundle: true, values: values, archived: archived || [] });
+  const project = [list('1-1', 'Priority', 'enum[1]', ['High', 'Low'], ['Old']), { id: '1-2', name: 'Client', type: 'text', bundle: false, values: [], archived: [] }, { id: '1-3', name: 'Amount', type: 'enum[1]', bundle: true, values: ['1'], archived: [] }];
+  const fits = (field, presets) => M.projectErrors({ fields: [field], presets: { fields: presets || [] } }, project).map((e) => e.code + '@' + e.path).join();
+  const at = (id, name, type) => ({ kind: 'field', id: id, name: name, type: type });
+  eq('project errors', [
+    fits({ label: 'A', input: 'select', options: ['High', 'Old'], target: at('1-1', 'Priority', 'enum[1]') }),
+    fits({ label: 'A', input: 'select', options: ['High', 'Hihg'], target: at('1-1', 'Priority', 'enum[1]') }),
+    fits({ label: 'A', input: 'text', target: at('1-2', 'Customer', 'string') }),
+    fits({ label: 'A', input: 'text', target: at('1-2', 'Client', 'string') }),
+    fits({ label: 'A', input: 'number', target: at('1-3', 'Amount', 'float') }),
+    fits({ label: 'A', input: 'text', target: at('9-9', 'Gone', 'string') }),
+    fits({ label: 'A', input: 'text', target: { kind: 'line' } }, [{ target: at('1-1', 'Priority', 'enum[1]'), value: 'Medium' }])
+  ], ['', 'projectValues@fields.0.options', 'projectRenamed@fields.0.target', '', 'projectType@fields.0.target', 'projectMissing@fields.0.target', 'projectValues@presets.fields.0']);
+  eq('project errors wait for the fields', M.projectErrors({ fields: [{ label: 'A', input: 'text', target: at('9-9', 'Gone', 'string') }], presets: { fields: [] } }, null), []);
+  const adopted = { fields: [{ input: 'text', target: at('1-2', 'Client', 'string') }, { input: 'number', target: at('1-3', 'Amount', 'float') }], presets: { fields: [] } };
+  M.adoptTypes(adopted, project);
+  eq('a type that still fits is taken over', adopted.fields.map((f) => f.target.type), ['text', 'float']);
+
+  // ---- YouTrack's own page of the online form
+  const pf = (id, name, type, more) => Object.assign({ id, name, title: name, type, entity: 'SimpleProjectCustomField', isPublic: true, marked: false, required: false, condition: null, bundle: false, values: [], archived: [] }, more);
+  const site = [
+    pf('1-1', 'Priority', 'enum[1]', { entity: 'EnumProjectCustomField', bundle: true, marked: true, values: ['High', 'Low', 'None'] }),
+    pf('1-2', 'Phone', 'string'), pf('1-3', 'Secret', 'string', { isPublic: false }), pf('1-4', 'Contract', 'string', { required: true, marked: true }),
+    pf('1-5', 'Serial', 'string', { condition: { field: 'Priority', values: ['High'], orEmpty: false } }), pf('1-6', 'City', 'string')
+  ];
+  const to = (id, name, type) => ({ kind: 'field', id, name, type });
+  const pageDef = C.normalizeDefinition({ title: 'Help *me*', intro: 'Hi', locale: 'en', attachments: { enabled: true, label: 'Files' }, fields: [
+    { key: 'email', label: 'Your email', input: 'email', required: true, target: { kind: 'email' } },
+    { key: 's', label: 'Full name', input: 'text', required: true, help: 'First and last', target: { kind: 'summary' } },
+    { key: 'p', label: 'How urgent?', input: 'select', options: ['High', 'Low'], target: to('1-1', 'Priority', 'enum[1]') },
+    { key: 't', label: 'Phone', input: 'tel', target: to('1-2', 'Phone', 'string') },
+    { key: 'x', label: 'Code', input: 'text', target: to('1-3', 'Secret', 'string') },
+    { key: 'c', label: 'Contract no', input: 'text', target: to('1-4', 'Contract', 'string') },
+    { key: 'n', label: 'Serial no', input: 'text', target: to('1-5', 'Serial', 'string') },
+    { key: 'y', label: 'City', input: 'select', options: ['Ankara', 'Izmir'], required: true, target: to('1-6', 'City', 'string') },
+    { key: 'ok', label: 'I agree', input: 'checkbox', required: true, target: { kind: 'line' } },
+    { key: 'm', label: 'Message', input: 'textarea', target: { kind: 'description' } }
+  ] }).def;
+  const makeForm = (def, history) => ({ key: 'f', rev: 3, def, history: history || [], carrier: { uuid: 'u', bound: true, page: null } });
+  const pageForm = makeForm(pageDef);
+  const content = P.pageContent(pageForm, { blocks: [] }, site);
+  eq('page: title, message after sending, record', [content.title, content.confirmationText, content.page], ['Help *me*', 'Thank you. We received your request.', { rev: 3, boxes: ['email', 's', 'p', 't', 'n', 'y', 'm'], more: true, fields: {}, own: { p: 'Priority', t: 'Phone', n: 'Serial', y: 'City' } }]);
+  eq('page: blocks', content.blocks.map((b) => b.text || b.type.replace('FeedbackBlock', '') + (b.field ? ':' + b.field.name : '') + (b.description ? ' (' + b.description + ')' : '')), [
+    'Hi', '**Your email** \\*  \n_Not asked when you are signed in._', 'Email', '**Full name** \\*  \nFirst and last', 'Summary',
+    '**How urgent?**  \nChoose one of: High / Low', 'CustomField:Priority', 'CustomField:Phone', 'CustomField:Serial (Serial no)',
+    '**City** \\*  \nWrite one of: Ankara / Izmir', 'CustomField:City',
+    '**Message**\n\nPlease write these in the box below, too:\n\n- **Code**\n- **Contract no**\n- **I agree** \\* (Yes / No)', 'Description', '**Files**', 'Attachments']);
+  eq('page: why a field has no box', ['x', 'c', 't', 'p'].map((key) => P.boxProblem(pageForm, C.fieldByKey(pageDef, key), site)), ['private', 'required', '', '']);
+  const must = C.normalizeDefinition(Object.assign({}, pageDef, { fields: pageDef.fields.map((f) => (f.key === 'c' ? Object.assign({}, f, { required: true }) : f)) })).def;
+  eq('page: a field that the project requires', [P.boxProblem(makeForm(must), C.fieldByKey(must, 'c'), site), P.boxProblem(makeForm(must, [{ rev: 2, def: pageDef }]), C.fieldByKey(must, 'c'), site)], ['', 'required']);
+  const small = C.newDefinition('tr');
+  eq('page: only what the form has', P.pageContent(makeForm(C.normalizeDefinition(Object.assign({}, small, { fields: small.fields.slice(0, 2) })).def), { blocks: [] }, site).blocks.map((b) => b.type.replace('FeedbackBlock', '')), ['Text', 'Email', 'Text', 'Summary']);
+
+  // a YouTrack that keeps blocks by id and drops unknown ids, like the real one
+  let nextId = 10;
+  const online = { id: '1', uuid: 'u', title: 'Old', confirmationText: '', blocks: [['EmailFeedbackBlock', 'e1'], ['CustomFieldFeedbackBlock', 'c9', '9-9'], ['SimilarEntitiesFeedbackBlock', 'k1'], ['SummaryFeedbackBlock', 's1']].map(([type, id, fieldId], ordinal) => ({ type, id, fieldId: fieldId || '', ordinal, text: '', description: '' })) };
+  const calls = [];
+  const current = () => P.comparePage(app.store, app.store.forms.f, online, site).current;
+  const app = {
+    cache: {}, store: { forms: { f: pageForm } }, api: {
+      loadStore: async () => {}, carriers: async () => [JSON.parse(JSON.stringify(online))], projectFields: async () => site, projectFieldNames: () => site.map((x) => x.name),
+      updateCarrier: async (id, patch) => {
+        calls.push('update');
+        online.title = patch.title;
+        online.confirmationText = patch.confirmationText;
+        online.blocks = patch.blocks.filter((b) => !b.id || online.blocks.some((o) => o.id === b.id)).map((b) => {
+          const old = online.blocks.find((o) => o.id === b.id);
+          return { type: b.$type, id: b.id || 'n' + nextId++, ordinal: b.ordinal, text: b.text || '', description: b.description || '', fieldId: old ? old.fieldId : b.projectField ? b.projectField.id : '' };
+        });
+        return { blocks: online.blocks };
+      },
+      write: async (path, body) => { calls.push(path); Object.values(body.page.fields).forEach((x) => { x.stamp = 'stamp' + x.id.replace('-', 'x') + 'stamp'; }); const c = app.store.forms.f.carrier; const page = C.normalizePage(body.page);
+        if (body.next) calls.push('(next)');
+        app.store.forms.f = Object.assign({}, app.store.forms.f, { carrier: Object.assign({}, c, body.next ? { other: page } : { page, other: c.page }) }); }
+    }
+  };
+  app.api.record = app.api.write;
+  eq('page: not current before', current(), false);
+  eq('page: updated', [await P.updateEntry(app, 'f'), calls.splice(0)], [true, ['carrier/page', '(next)', 'update', 'carrier/page']]);
+  eq('page: current afterwards', [current(), await P.updateEntry(app, 'f'), calls.splice(0)], [true, false, []]);
+  eq('page: blocks keep their id, suggestions stay, other fields go', [online.blocks.find((b) => b.type === 'EmailFeedbackBlock').id, online.blocks.find((b) => b.type === 'SummaryFeedbackBlock').id, online.blocks.some((b) => b.id === 'k1'), online.blocks.some((b) => b.fieldId === '9-9')], ['e1', 's1', true, false]);
+  app.store.forms.f = Object.assign({}, app.store.forms.f, { rev: 4 });
+  eq('page: only the version changed', [current(), await P.updateEntry(app, 'f'), calls.splice(0)], [false, true, ['carrier/page']]);
+  online.blocks[0].text = 'changed by hand';
+  eq('page: changed in YouTrack', [current(), await P.updateEntry(app, 'f'), online.blocks[0].text], [false, true, 'Hi']);
+
+  // ---- label fields: the page shows the labels of the form and nothing else
+  const trDef = C.normalizeDefinition({ title: 'Destek', locale: 'tr', fields: [
+    { key: 'email', label: 'E-posta adresiniz', input: 'email', required: true, target: { kind: 'email' } },
+    { key: 's', label: 'Ad Soyad', input: 'text', required: true, target: { kind: 'summary' } },
+    { key: 'k', label: 'KVKK: okudum', input: 'checkbox', required: true, target: { kind: 'line' } },
+    { key: 'n', label: 'Tutar', input: 'number', placeholder: 'Örnek: 12,5', target: { kind: 'line' } },
+    { key: 'o', label: 'Öncelik', input: 'radio', options: ['High', 'Low'], target: to('1-1', 'Priority', 'enum[1]') },
+    { key: 'c', label: 'City', input: 'text', help: 'Where you live', target: to('1-6', 'City', 'string') }
+  ] }).def;
+  const example = trDef.fields.slice(1, 5).map((f) => Object.values(C.labelField(trDef, f)));
+  eq('label fields: what they look like', example, [
+    ['Ad Soyad*', 'string', [], ''], ['KVKK: okudum*', 'enum[1]', ['Evet'], 'Seçin…'], ['Tutar', 'string', [], 'Örnek: 12,5'], ['Öncelik', 'enum[1]', ['High', 'Low'], 'Seçin…']]);
+  eq('label fields: how they are known', ['Full name (HELP form label)', 'Full name (HELP form label 12)', 'Full name', 'Order (web form)', 'Label (HELP form label) x'].map((n) => C.LABEL_NAME_RE.test(n)), [true, true, false, false, false]);
+  eq('a label that is a question', C.t('en', 'srvRequired', { labels: 'Name, What do you need?' }), 'Fill in these fields: Name, What do you need?');
+  eq('names that people typed stay as they are', C.t('en', 'fileTooLarge', { name: 'Invoice!.pdf' }), 'Invoice!.pdf is larger than 10 MB.');
+  const F = await import('../widgets/builder/label-fields.js');
+  const label = (name, n) => name + ' (HELP form label' + (n ? ' ' + n : '') + ')';
+  const protos = {};
+  const bundles = {};
+  // what the admin sees of the fields of all projects; YouTrack itself also knows the names in `unseen`
+  const all = [{ id: '8-1', name: label('Tutar'), title: 'Tutar', type: 'string', projects: ['0-9'] }];
+  const unseen = [label('Öncelik').toLowerCase()];
+  const asField = (raw) => pf(raw.id, raw.name, raw.type, { title: raw.title, empty: raw.empty, entity: raw.entity, protoId: raw.protoId, isPublic: false, hidden: raw.hidden, shared: false,
+    bundle: !!raw.bundleId, bundleId: raw.bundleId || '', values: raw.values || [], valueList: (raw.values || []).map((v, i) => ({ id: raw.bundleId + i, name: v })) });
+  Object.assign(app.api, {
+    project: { id: '0-4', key: 'HELP' }, allFields: async () => all.slice(),
+    createField: async (name, title, type) => {
+      if (unseen.indexOf(name.toLowerCase()) >= 0) { calls.push('taken ' + name); throw Object.assign(new Error('taken'), { data: { error: 'must-be-unique' } }); }
+      const id = '8-' + nextId++; protos[id] = { name, title, type }; calls.push('field ' + name); return id;
+    },
+    createValues: async (name, values) => { const id = '9-' + nextId++; bundles[id] = values; calls.push('values ' + values.join()); return id; },
+    attachField: async ({ protoId, entity, bundleId, empty, group }) => {
+      const id = '7-' + nextId++;
+      site.push(asField(Object.assign({ id, protoId, bundleId, values: bundles[bundleId], empty, entity, hidden: group ? group.id : '' }, protos[protoId])));
+      calls.push('attach ' + protos[protoId].name);
+      return id;
+    },
+    renameField: async (protoId, name, title) => { calls.push('rename ' + name + ' = ' + title); Object.assign(site.find((x) => x.protoId === protoId), { name, title }); },
+    groups: async () => [{ id: '4-5', name: 'HELP form labels (keep empty)', users: 0 }],
+    changeProjectField: async (id, entity, { empty, group }) => { calls.push('empty ' + empty + (group ? ' for ' + group.id : '')); Object.assign(site.find((x) => x.id === id), { empty, marked: false, isPublic: false }, group && { hidden: group.id }); },
+    setValues: async (bundleId, list, values) => { calls.push('values ' + values.join()); site.find((x) => x.bundleId === bundleId).values = values; }
+  });
+  calls.splice(0);
+  const use = (def, rev) => { app.store.forms.f = Object.assign({}, app.store.forms.f, { key: 'f', def, rev, labels: true, history: [] }); };
+  const update = async () => { await P.updateEntry(app, 'f'); return calls.splice(0); };
+  use(trDef, 1);
+  eq('label fields: not current before', current(), false);
+  eq('label fields: made under free names, one after the other, then the page', await update(), ['field ' + label('Ad Soyad'), 'attach ' + label('Ad Soyad'), 'field ' + label('KVKK okudum'), 'values Evet', 'attach ' + label('KVKK okudum'),
+    'field ' + label('Tutar', 2), 'attach ' + label('Tutar', 2), 'taken ' + label('Öncelik'), 'field ' + label('Öncelik', 2), 'values High,Low', 'attach ' + label('Öncelik', 2), 'carrier/page', '(next)', 'update', 'carrier/page']);
+  app.store.forms.f.carrier.page = null;
+  eq('two updates at once run one after the other', [await Promise.all([P.updateEntry(app, 'f'), P.updateEntry(app, 'f')]), calls.splice(0)], [[true, false], ['carrier/page']]);
+  const names = () => online.blocks.slice().sort((a, b) => a.ordinal - b.ordinal).map((b) => (b.text ? 'TEXT ' + b.text : b.fieldId ? site.find((x) => x.id === b.fieldId).title : b.type.replace('FeedbackBlock', '')) + (b.description ? ' (' + b.description + ')' : ''));
+  eq('label fields: the page has the labels only', names(), ['Email', 'Ad Soyad*', 'KVKK: okudum*', 'Tutar', 'Öncelik', 'City (Where you live)', 'SimilarEntities']);
+  eq('label fields: text of the empty boxes', site.slice(-4).map((x) => [x.empty, x.hidden, x.isPublic]), [['\u2800', '4-5', false], ['Seçin…', '4-5', false], ['Örnek: 12,5', '4-5', false], ['Seçin…', '4-5', false]]);
+  eq('label fields: nothing left to do', [current(), await P.updateEntry(app, 'f'), calls.splice(0)], [true, false, []]);
+  eq('label fields: the record for the rule', Object.entries(app.store.forms.f.carrier.page.fields).map(([k, x]) => k + '=' + x.name + ':' + C.STAMP_RE.test(x.stamp)), ['s=' + label('Ad Soyad') + ':true', 'k=' + label('KVKK okudum') + ':true', 'n=' + label('Tutar', 2) + ':true', 'o=' + label('Öncelik', 2) + ':true']);
+  eq('label fields: answers are not saved to them', F.savingFields(app.store, site).map((x) => x.name), ['Priority', 'Phone', 'Secret', 'Contract', 'Serial', 'City']);
+
+  const changed = JSON.parse(JSON.stringify(trDef));
+  Object.assign(changed.fields[1], { label: 'Adınız', required: false });
+  Object.assign(changed.fields[4], { options: ['Low', 'High', 'None'] });
+  changed.fields[3].input = 'date';
+  changed.fields[3].placeholder = '';
+  use(C.normalizeDefinition(changed).def, 2);
+  eq('label fields: new ones for other words and another type, new choices in place', await update(), ['field ' + label('Adınız'), 'attach ' + label('Adınız'), 'field ' + label('Tutar', 3), 'attach ' + label('Tutar', 3), 'values Low,High,None', 'carrier/page', '(next)', 'update', 'carrier/page']);
+  const named = (title) => site.find((x) => x.title === title && /form label/.test(x.name));
+  named('Adınız').marked = true;
+  eq('label fields: someone made one required for the whole project', await update(), ['empty \u2800']);
+  named('Adınız').isPublic = true;
+  eq('label fields: someone made one public', await update(), ['empty \u2800']);
+  changed.fields[1].required = true;
+  use(C.normalizeDefinition(changed).def, 3);
+  eq('label fields: the same question keeps its field, and so does the page', await update(), ['rename ' + label('Adınız') + ' = Adınız*', 'carrier/page']);
+  changed.fields[1].label = 'İsim';
+  use(C.normalizeDefinition(changed).def, 4);
+  eq('label fields: a field that no page shows any more takes another question', await update(), ['rename ' + label('İsim') + ' = İsim*', 'carrier/page', '(next)', 'update', 'carrier/page']);
+  changed.fields[1].label = 'Adınız';
+  changed.fields[1].required = false;
+  const more3 = JSON.parse(JSON.stringify(changed));
+  more3.fields.push({ key: 'z', label: 'Yeni', input: 'text', target: { kind: 'line' } });
+  use(C.normalizeDefinition(more3).def, 3);
+  all.push({ id: '8-9', name: label('Yeni'), title: 'Yeni', type: 'string', projects: [] });
+  protos['8-9'] = { name: label('Yeni'), title: 'Yeni', type: 'string' };
+  eq('label fields: one that was made but never added is added now', (await update()).slice(-5), ['attach ' + label('Yeni'), 'carrier/page', '(next)', 'update', 'carrier/page']);
+  all.push({ id: '8-10', name: label('Gizli'), title: 'Gizli', type: 'text', projects: ['0-4'] });
+  more3.fields.push({ key: 'y', label: 'Gizli', input: 'textarea', target: { kind: 'line' } });
+  use(C.normalizeDefinition(more3).def, 4);
+  eq('label fields: the admin cannot see private fields', [await P.updateEntry(app, 'f').then(() => '', (e) => /Read Issue Private Fields/.test(e.message)), calls.splice(0)], [true, []]);
+  more3.fields.pop();
+  use(C.normalizeDefinition(more3).def, 5);
+  await update();
+
+  const twin = Object.assign({}, app.store.forms.f, { key: 'g', carrier: { uuid: 'v', bound: true, page: null } });
+  const how = (form) => F.labelPlan(app.store, form, site).map((i) => (i.own ? 'own' : i.create ? 'create' : i.change ? 'change' : 'use'));
+  eq('label fields: another form with the same questions shares them', how(twin), ['use', 'use', 'use', 'use', 'own', 'use']);
+  app.store.forms.g = Object.assign({}, twin, { carrier: { uuid: 'v', bound: true, page: app.store.forms.f.carrier.page } });
+  const starred = (more) => F.labelPlan(app.store, Object.assign({}, app.store.forms.f, { def: C.normalizeDefinition(Object.assign({}, more3, { fields: more3.fields.map((f) => (f.key === 'z' ? Object.assign({}, f, more) : f)) })).def }), site).find((item) => item.field.key === 'z');
+  const mine = app.store.forms.f.carrier.page.fields.z.id;
+  eq('label fields: one that another form uses is not changed', (starred({ required: true }).pf || {}).id === mine, false);
+  delete app.store.forms.g;
+  const lookalike = Object.assign(asField({ id: '7-90', name: 'Size (DHL form label)', title: 'Yeni', type: 'string', empty: '\u2800', entity: 'SimpleProjectCustomField', hidden: '' }), { isPublic: true });
+  eq('label fields: a field of the customer with a similar name is not one', [F.savingFields(app.store, site.concat(lookalike)).some((x) => x.id === '7-90'),
+    F.labelPlan({ forms: {} }, Object.assign({}, app.store.forms.f, { carrier: { page: null } }), [lookalike]).some((i) => i.pf)], [true, false]);
+  eq('label fields: requests for new ones', F.requestCount(F.labelPlan({ forms: {} }, Object.assign({}, app.store.forms.f, { carrier: { page: null } }), []), []),
+    1 + F.labelPlan({ forms: {} }, Object.assign({}, app.store.forms.f, { carrier: { page: null } }), []).reduce((n, i) => n + (i.spec.values.length ? 3 : 2), 0));
+  eq('label fields: one that only this form uses is', [starred({ required: true }).pf.id === mine, starred({ required: true }).change], [true, true]);
+  eq('label fields: but not for other words, because people may have the page open', (starred({ label: 'Yeni ad' }).pf || {}).id === mine, false);
+  site.find((x) => x.id === mine).shared = true;
+  eq('label fields: one that another project uses is not changed', (starred({ required: true }).pf || {}).id === mine, false);
+  const ownDef = (more, required) => C.normalizeDefinition({ title: 'T', fields: [small.fields[0], small.fields[1], Object.assign({ key: 'p', label: 'Priority', input: 'select', required, options: ['High', 'Low', 'None'], target: to('1-1', 'Priority', 'enum[1]') }, more)] }).def;
+  const isOwn = (more, required) => !!F.labelPlan(app.store, Object.assign({}, app.store.forms.f, { def: ownDef(more, required) }), site)[1].own;
+  eq('label fields: the own box only when it looks like the form', [isOwn({}, true), isOwn({}, false), isOwn({ options: ['Low', 'High', 'None'] }, true), isOwn({ label: 'How urgent?' }, true)], [true, false, false, false]);
+  // the app's own group is made once, and an admin who cannot see private fields is told so after the first new field
+  const G = { used: [], groups: [{ id: '4-9', name: 'HELP form labels (keep empty)', users: 2 }] };
+  Object.assign(app.api, { groups: async () => G.groups, createGroup: async (name) => { calls.push('group ' + name); return '4-77'; } });
+  site.splice(6);
+  all.splice(1);
+  use(trDef, 7);
+  const firstTry = await update();
+  eq('label fields: a group of its own without members', [firstTry[0], site.slice(6).map((x) => x.hidden)], ['group HELP form labels (keep empty)', ['4-77', '4-77', '4-77', '4-77']]);
+  site.splice(6);
+  use(trDef, 8);
+  const seen = app.api.projectFields;
+  app.api.projectFields = async () => site.filter((x) => x.isPublic !== false || x.id === '1-3');
+  eq('label fields: private fields that the admin cannot see', [await P.updateEntry(app, 'f').then(() => '', (e) => /Read Issue Private Fields/.test(e.message)), calls.splice(0).filter((c) => /^attach/.test(c)).length], [true, 1]);
+  app.api.projectFields = seen;
+  eq('email: the same words as YouTrack', ['Your email address', 'E-posta adresiniz', 'E-POSTA', 'Mail adresi', 'Work email', 'Kurumsal e-posta adresi'].map((label) => {
+    const def = C.normalizeDefinition({ title: 'T', fields: [{ key: 'e', label, input: 'email', required: true, target: { kind: 'email' } }, small.fields[1]] }).def;
+    return P.pageContent({ def, labels: true, history: [], carrier: {}, rev: 1 }, { blocks: [] }, site).blocks[0].description;
+  }), ['', '', '', '', 'Work email', 'Kurumsal e-posta adresi']);
+
+  out.unshift(failed ? failed + ' FAILED' : 'ALL PASSED (' + out.length + ')');
+  document.getElementById('out').textContent = out.join('\n');
+  window.__result = { failed: failed, text: out.join('\n') };
+}
+</script>
+</body>
+</html>

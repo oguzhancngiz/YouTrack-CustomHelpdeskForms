@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json.schemastore.org/youtrack-app.json",
+  "name": "custom-helpdesk-forms",
+  "title": "Custom Helpdesk Forms",
+  "description": "Helpdesk forms with your own labels. Decide what a form asks, which answers are required, and where each answer is saved in the ticket: the summary, the description, a custom field or a tag. People fill in the form without a YouTrack account, through a direct link on your YouTrack address or on your own website. Project admins build the forms in Project settings > Channels > Custom forms of a helpdesk project, with a live preview. The app checks every request in YouTrack: without the required answers no ticket is created, and the form says what is missing. Each form uses a YouTrack online form, which the app creates and keeps up to date. If the direct link shows only your labels, the app also adds one custom field for each label, because YouTrack writes the names of custom fields next to the boxes; these fields only carry the answers to the place you chose, and nobody sees them on tickets. The texts that a form adds itself are in English or Turkish. The app makes no requests to other services; only when you turn on CAPTCHA for a form does its page load Google reCAPTCHA.",
+  "version": "1.4.0",
+  "minYouTrackVersion": "2026.3.0",
+  "changeNotes": "1.4.0: First public release.",
+  "vendor": {
+    "name": "Codeo"
+  },
+  "icon": "icon.svg",
+  "iconDark": "icon-dark.svg",
+  "youTrackApiAllowedEndpoints": [
+    {
+      "method": "POST",
+      "path": "admin/projects",
+      "description": "Creates the YouTrack online form behind a custom form, gives it the title, texts and fields of the custom form, adds the project fields that show its labels, sets its website domains, and turns it and its CAPTCHA on or off. Used only when a project admin publishes, saves or deletes a form, or changes its settings in Custom forms."
+    },
+    {
+      "method": "POST",
+      "path": "admin/customFieldSettings/customFields",
+      "description": "Adds custom fields that show the labels of a custom form, and updates them when the form changes. YouTrack's page of an online form shows the names of custom fields next to its boxes, so this is the only way to show the labels there. Used only for forms where a project admin chose 'Only my labels' in Custom forms."
+    },
+    {
+      "method": "POST",
+      "path": "admin/customFieldSettings/bundles/enum",
+      "description": "Adds and changes the values of those custom fields that are lists, so that the direct link offers the choices of the form. Used only together with the fields above."
+    },
+    {
+      "method": "DELETE",
+      "path": "issues",
+      "description": "Deletes the one-time setup ticket that connects an online form to a custom form. Used only when a project admin clicks Delete next to that ticket in Custom forms and confirms it."
+    }
+  ],
+  "widgets": [
+    {
+      "key": "builder",
+      "name": "Custom forms",
+      "description": "Helpdesk forms with your own labels. Each answer goes to the ticket field you choose.",
+      "extensionPoint": "HELPDESK_CHANNEL",
+      "indexPath": "builder/index.html",
+      "iconPath": "builder/icon.svg",
+      "permissions": [
+        "UPDATE_PROJECT"
+      ]
+    }
+  ]
+}

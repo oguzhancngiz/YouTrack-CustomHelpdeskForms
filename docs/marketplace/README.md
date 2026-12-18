@@ -1,0 +1,68 @@
+# JetBrains Marketplace listing: Custom Helpdesk Forms
+
+Texts and pictures for the page of Custom Helpdesk Forms on JetBrains Marketplace. They follow the Marketplace rules
+(approval guidelines, best practices for listings, the checklist for YouTrack apps) and were checked claim by claim against
+the code. Keep them in step with the app: the YouTrack team tries every feature that the listing names and compares the
+names of menus and buttons.
+
+## Where each text goes
+
+| Marketplace field | File | Notes |
+| --- | --- | --- |
+| Name | — | `Custom Helpdesk Forms` (`title` in `manifest.json`, 21 characters, no name of a JetBrains product). The app ID is `custom-helpdesk-forms`; never change it, YouTrack would treat the app as a new one. |
+| Description | [description.html](description.html) | Paste it into the description editor and choose the Marketplace version as the source, so that later uploads do not replace it. The first 40 characters, "Helpdesk forms with your own labels.", are what the preview card shows. |
+| Description in the ZIP | `manifest.json` `description` | Plain text. YouTrack shows it under Administration > Apps. |
+| Change notes | [change-notes.html](change-notes.html) | `changeNotes` in `manifest.json` is the short version. |
+| Tags | [tags.txt](tags.txt) | Helpdesk, Productivity. Not Reporting or Integration: the app has no reports and connects nothing. |
+| Getting Started | [getting-started.html](getting-started.html) | The field takes HTML. `python docs/pages.py` makes it from [getting-started.md](getting-started.md). |
+| Custom page "FAQ" | [faq.md](faq.md) | Custom pages take Markdown. |
+| Privacy Policy, custom page "Privacy" | [privacy.md](privacy.md) | Put the address of this file in the public repository, or of a page on the vendor's website, into the Privacy Policy field. |
+| Media | [screenshots/](screenshots/) | See below. The GIF goes first. |
+| Short description | [short-description.txt](short-description.txt) | Not a Marketplace field. For the vendor's website, posts and the description of the repository. |
+
+## Pictures
+
+All screenshots are 1280 × 800 PNG files in the light theme, without the window of the browser. The people, companies and
+requests in them are made up. The pages of YouTrack are from YouTrack Cloud. The builder runs in its development preview (`dev/`), so that the
+pictures have no real project and no real address; it is the same code that YouTrack shows in this place.
+
+| File | Caption |
+| --- | --- |
+| demo.gif | From a new form to a ticket, step by step. |
+| screenshot-1-editor.png | Build the form in the settings of your helpdesk project. The preview changes with every edit. |
+| screenshot-2-saved-to.png | Every field has your own label. "Saved to" decides where the answer goes: here the full name becomes the ticket summary. |
+| screenshot-3-publish.png | Publish the form and choose what the direct link shows: only your labels, or YouTrack's names, too. |
+| screenshot-4-direct-link.png | The direct link as people see it. They need no YouTrack account. |
+| screenshot-5-ticket.png | The result is an ordinary ticket with every answer where you want it. |
+| screenshot-6-forms.png | All forms of the project: a draft, a paused form and a published one with its link. |
+| screenshot-7-website.png | The same form on your own website. |
+| extra/dark-theme.png | The dark theme, for the README. Marketplace pictures should show the default theme. |
+
+## Before you publish
+
+Done:
+
+- [x] The name has no name of a JetBrains product, the description is in English and starts with what the app does.
+- [x] Google reCAPTCHA is named wherever the listing speaks about protection against spam. It is off until somebody turns it on.
+- [x] Every change to the project needs a click of a project admin, and YouTrack asks before the app makes it
+  (`youTrackApiAllowedEndpoints` in the manifest names each kind of change and why the app needs it).
+- [x] The description, the FAQ and Getting Started say what the app adds to a project and how to leave without losing answers.
+- [x] The license is Apache License 2.0; `LICENSE`, `NOTICE` and `THIRD-PARTY-NOTICES.txt` are in the ZIP.
+- [x] Icons: `icon.svg` and `icon-dark.svg` are 40 × 40 px.
+- [x] The ZIP has no development files (`build.py` checks it).
+
+Needs the vendor:
+
+- [ ] **Public repository.** An open-source license needs a source code address. Publish the repository and put its address
+  into `url` in `manifest.json`, then build again. The issue tracker and the privacy policy can use the same repository.
+- [ ] **Vendor profile:** a website and an email address that work, and the declaration whether the vendor is a trader. The listing
+  sends questions to that email address.
+- [ ] **License field:** Apache License 2.0, with the address of `LICENSE` in the repository.
+- [ ] **Price:** the listing names none. If the app is free, choose "Free".
+- [ ] **CAPTCHA with your own keys:** turn it on for one form and send a request through the link and through a website. The
+  test instance has no Google reCAPTCHA keys, so this is the one advertised feature that was only tried against a simulation.
+- [ ] Upload the ZIP as a hidden app first and install it from Marketplace on a second YouTrack, to check the paths in
+  Getting Started. If nobody answers within 3–4 working days, write to marketplace@jetbrains.com.
+
+Keep out of the listing, because it was not measured or is not true: "secure", "GDPR compliant", "accessible to
+everyone", "real time", YouTrack Server (tested on YouTrack Cloud only), and promises about how YouTrack's own page looks.

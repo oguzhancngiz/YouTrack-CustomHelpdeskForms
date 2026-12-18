@@ -1,0 +1,50 @@
+<p>Helpdesk forms with your own labels. Decide what a form asks, which answers are required, and where each answer is saved in the ticket. People fill in the form through a link or on your website, without a YouTrack account.</p>
+<p>An online form in YouTrack shows YouTrack's names: "Summary", "Description" and the names of your project fields. With this app you type the labels yourself. Ask for "Full name" and save it as the ticket summary. Ask "How urgent is it?" and save the answer to Priority. The person who fills in the form reads your words, and your agents get a complete ticket.</p>
+
+<h2>What you can do</h2>
+<ul>
+<li><b>Write your own labels.</b> Every field has the label you type, with an optional help text and placeholder. There are 13 field types, among them single-line and multi-line text, dropdown lists, radio buttons, checkboxes, numbers, dates and phone numbers. File upload can be added, too.</li>
+<li><b>Choose where each answer is saved.</b> Use the ticket summary, the ticket description, a custom field of your project, a tag that a checkbox adds, or a line in the description. The editor offers only combinations that can be stored, and it says so when a list in the form does not match the values of the project field.</li>
+<li><b>Require the answers you need.</b> The form marks required fields. The app checks every request in YouTrack and refuses it with a message that names the missing fields, so no ticket is created without them.</li>
+<li><b>Share a link.</b> Each form has a direct link on your YouTrack address. It stays the same when you change the form. You choose whether that page shows only your labels, or your labels above YouTrack's names.</li>
+<li><b>Put the form on your website.</b> Copy the code into one of your pages, or download a complete web page. The code contains the whole form and needs no files from other servers.</li>
+<li><b>Give every ticket the same values.</b> Add fixed values for project fields, and tags. Customers do not see them.</li>
+<li><b>See the form while you build it.</b> The preview changes with every edit. Drag fields to move them, and take back a removal with one click.</li>
+</ul>
+
+<h2>How it fits into YouTrack</h2>
+<ul>
+<li><b>In the project settings.</b> You find the app under <b>Project settings &gt; Channels &gt; Custom forms</b> of a helpdesk project, next to YouTrack's mailboxes and online forms.</li>
+<li><b>Ordinary tickets.</b> Agents reply, assign and report as before. SLA policies and workflows apply to the tickets like to any other.</li>
+<li><b>Built on online forms.</b> Every published form uses a YouTrack online form, which the app creates and keeps up to date. You also see it in <b>Online Forms</b>.</li>
+<li><b>Your access rights.</b> Project admins with the <b>Update Project</b> permission build forms. The app changes the project only with the rights of the person who uses it, and YouTrack asks that person to approve the changes.</li>
+<li><b>Looks like YouTrack.</b> The builder follows the light and dark theme of YouTrack and works with the keyboard.</li>
+</ul>
+
+<h2>What the app adds to your project</h2>
+<p>For each published form, the app creates one online form and one setup ticket, which you can delete. If a direct link shows only your labels, the app also adds one custom field for each label and one user group without members, because YouTrack writes the names of custom fields next to the boxes of that page. You can see the list of fields first. The fields only carry the answers to the place you chose: the app empties them when the ticket is created, and neither agents nor customers see them on tickets. If you do not want these fields, choose to show YouTrack's names, too.</p>
+
+<h2>Privacy and protection against spam</h2>
+<ul>
+<li>Answers go from the visitor's browser straight to your YouTrack. The app has no server of its own and no telemetry, and the vendor receives nothing.</li>
+<li>On your website, the form has a hidden field against spam programs. For the link and the website you can turn on CAPTCHA. The page then loads Google reCAPTCHA with the keys of your YouTrack. This is the only connection to another service, and it is off until you turn it on.</li>
+</ul>
+
+<h2>Good to know</h2>
+<ul>
+<li>YouTrack draws the page behind the direct link. The app fills in your title, texts, labels and choices, but not the look: radio buttons and single checkboxes are lists there, and help texts open with a question mark. The form on your website looks like the preview.</li>
+<li>YouTrack always calls the box for the email address "Email address" on that page. If your label says something else, it is shown behind the question mark next to the name.</li>
+<li>Attachments are optional. YouTrack adds them after the ticket is created, so a form cannot require them.</li>
+<li>YouTrack creates a reporter account for the email address of everyone who sends a form, also when the app then refuses the request. It does this for every online form.</li>
+<li>The texts that a form adds itself, such as error messages, are in English or Turkish. You write your own texts in any language. The builder is in English.</li>
+<li>The links need the app. Before you remove it or turn it off, change the links back to YouTrack's names or turn them off. Getting Started describes the steps.</li>
+<li>Limits: 20 forms for each project, 50 fields for each form and 200 choices for each list.</li>
+</ul>
+
+<h2>Requirements</h2>
+<p>YouTrack 2026.3 or later and a helpdesk project. The app must be attached to the project. Project admins need the <b>Update Project</b> permission, and <b>Read Issue Private Fields</b> to publish a form that shows only your labels. The app was tested on YouTrack Cloud.</p>
+
+<p>For questions and bug reports, write to the vendor email address shown on this page.</p>
+
+<p>Developed by Oğuzhan Cengiz.</p>
+<p>YouTrack is a trademark of JetBrains s.r.o. Custom Helpdesk Forms is not affiliated with or endorsed by JetBrains.</p>

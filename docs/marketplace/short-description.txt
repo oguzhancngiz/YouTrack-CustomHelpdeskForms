@@ -1,0 +1,1 @@
+Helpdesk forms with your own labels for YouTrack: choose what a form asks, what is required and where each answer is saved in the ticket. People fill it in through a link or on your website, without an account.

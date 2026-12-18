@@ -1,0 +1,187 @@
+<!--
+  Copyright 2026 Codeo
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Helpdesk form runtime – manual test (dev only)</title>
+<!--
+  Dev only, not shipped. Serve the app folder over HTTP so that the ES module embed.js can load:
+    cd helpdesk-forms && python -m http.server 8000
+  then open http://localhost:8000/dev/runtime-test.html
+  Things to try: blur after typing, submit empty, fix fields one by one (errors and summary items clear),
+  error summary links, Turkish texts in (a), every input type in (b), datetime offset in the preview envelope,
+  reload (c) to see the draft restored, send (c) to see the "could not confirm" message (example.invalid).
+  Send (c) at once after a reload: the button says "Sending…" and the request leaves about 2.75 s after the form
+  appeared (the intake rule refuses faster ones). On an iPhone, the number fields open the full keyboard with "-".
+  With <html dir="rtl"> the page must not get a horizontal scrollbar (the hidden honeypot stays inside the form).
+-->
+<style>
+  body { margin: 0; padding: 16px; font: 14px/1.5 system-ui, sans-serif; background: #eef1f4; color: #1f2328; }
+  h1 { margin: 0 0 4px; font-size: 18px; }
+  .note { margin: 0 0 16px; color: #57606a; }
+  .error { padding: 8px 12px; margin: 0 0 16px; background: #fff5f5; border: 2px solid #cf222e; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; align-items: start; }
+  section { min-width: 0; }
+  section > h2 { margin: 0 0 8px; font-size: 15px; }
+  .tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+  .tools button { min-height: 32px; padding: 4px 10px; font: inherit; cursor: pointer; }
+  pre { margin: 0 0 8px; padding: 8px; max-height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-word;
+    font: 12px/1.4 ui-monospace, Consolas, monospace; background: #fff; border: 1px solid #d0d7de; }
+</style>
+</head>
+<body>
+<h1>Helpdesk form runtime – manual test</h1>
+<p class="note">Dev only. (a) and (b) are previews (nothing is sent). (c) really sends to https://example.invalid and must fail gracefully.</p>
+<div id="errors" class="error" hidden></div>
+<div class="grid">
+  <section id="case-a"><h2>(a) newDefinition('tr'), preview</h2></section>
+  <section id="case-b"><h2>(b) every input type, preview, en</h2></section>
+  <section id="case-c"><h2>(c) every input type, preview: false, cors: true, example.invalid</h2></section>
+</div>
+
+<script>
+  window.addEventListener('error', function (event) {
+    var box = document.getElementById('errors');
+    box.hidden = false;
+    box.appendChild(document.createTextNode((event.message || 'Script error') + ' (' + (event.filename || '') + ':' + (event.lineno || 0) + ') '));
+  });
+</script>
+<script src="../form-core.js"></script>
+<script src="../widgets/builder/form-runtime.js"></script>
+<script>
+  (function () {
+    var Core = window.FormCore;
+    var CARRIER = '00000000-0000-4000-8000-000000000000';
+    var BASE = 'https://example.invalid';
+
+    var rich = Core.normalizeDefinition({
+      title: 'Report a problem',
+      intro: 'Tell us what went wrong.\nWe answer within one business day.\n\nAll times are your local time.',
+      locale: 'en',
+      submitLabel: 'Send request',
+      successMessage: 'Thanks! We will get back to you soon.',
+      fields: [
+        { key: 'email', label: 'Email address', input: 'email', required: true, target: { kind: 'email' }, help: 'We send our answer to this address.' },
+        { key: 'subject', label: 'Subject', input: 'text', required: true, maxLength: 120, placeholder: 'A short summary', target: { kind: 'summary' } },
+        { key: 'product', label: 'Product', input: 'select', required: true, options: ['Web app', 'Mobile app', 'API'], target: { kind: 'field', id: '82-1', name: 'Subsystem', type: 'enum[1]' } },
+        { key: 'priority', label: 'How urgent is it?', input: 'radio', required: true, options: ['Low', 'Normal', 'High'], target: { kind: 'field', id: '82-2', name: 'Priority', type: 'enum[1]' } },
+        { key: 'platforms', label: 'Platforms', input: 'multiselect', required: false, options: ['Windows', 'macOS', 'Linux', 'iOS', 'Android'], target: { kind: 'field', id: '82-3', name: 'Platforms', type: 'enum[*]' } },
+        { key: 'happened_on', label: 'Date it happened', input: 'date', required: false, target: { kind: 'field', id: '82-4', name: 'Found on', type: 'date' } },
+        { key: 'call_at', label: 'Best time to call', input: 'datetime', required: false, target: { kind: 'field', id: '82-5', name: 'Call at', type: 'date and time' } },
+        { key: 'amount', label: 'Amount (EUR)', input: 'number', required: false, target: { kind: 'line' } },
+        { key: 'users', label: 'Affected users', input: 'integer', required: false, target: { kind: 'field', id: '82-6', name: 'Affected users', type: 'integer' } },
+        { key: 'page', label: 'Page address', input: 'url', required: false, placeholder: 'https://', target: { kind: 'line' } },
+        { key: 'phone', label: 'Phone', input: 'tel', required: false, target: { kind: 'line' } },
+        { key: 'details', label: 'What happened?', input: 'textarea', required: true, help: 'Steps to reproduce.\nWhat you expected and what happened instead.', target: { kind: 'description' } },
+        { key: 'vip', label: 'I am a premium customer', input: 'checkbox', required: false, target: { kind: 'tag', tag: { key: 'TagStamp0123456789abcdef', name: 'premium' } } },
+        { key: 'terms', label: 'I agree to the terms of service', input: 'checkbox', required: true, target: { kind: 'line' } }
+      ],
+      attachments: { enabled: true, label: 'Screenshots', maxFiles: 3 }
+    });
+
+    var cases = {
+      'case-a': { formKey: 'support', def: Core.newDefinition('tr'), errors: [], preview: true },
+      'case-b': { formKey: 'rich-form', def: rich.def, errors: rich.errors, preview: true },
+      'case-c': { formKey: 'rich-form', def: rich.def, errors: rich.errors, preview: false }
+    };
+
+    function el(tag, text) {
+      var node = document.createElement(tag);
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+
+    function configFor(item) {
+      return { v: 1, base: BASE, carrier: CARRIER, form: item.formKey, rev: 1, def: Core.publicDefinition(item.def),
+        captchaSiteKey: '', cors: true, preview: item.preview };
+    }
+
+    function mountCase(id) {
+      var item = cases[id];
+      var section = document.getElementById(id);
+      var mount = el('div');
+      var result = el('pre');
+      var embedOut = el('pre', 'Click "Build snippet + page".');
+      var tools = el('div');
+      tools.className = 'tools';
+      var renderButton = el('button', 'Render again');
+      var destroyButton = el('button', 'Destroy');
+      var embedButton = el('button', 'Build snippet + page');
+      tools.appendChild(renderButton);
+      tools.appendChild(destroyButton);
+      tools.appendChild(embedButton);
+      section.appendChild(mount);
+      section.appendChild(tools);
+      section.appendChild(result);
+      section.appendChild(embedOut);
+
+      var controller = null;
+      function render() {
+        if (controller) controller.destroy();
+        var config = configFor(item);
+        var started = performance.now();
+        try {
+          controller = window.hfRunForm(Core, config, mount);
+          result.textContent = JSON.stringify({
+            controller: Object.keys(controller).map(function (k) { return k + ': ' + typeof controller[k]; }),
+            renderMs: Math.round(performance.now() - started),
+            definitionErrors: item.errors.map(function (e) { return e.path + ' ' + e.code; }),
+            config: { base: config.base, carrier: config.carrier, form: config.form, rev: config.rev, cors: config.cors, preview: config.preview,
+              fields: config.def.fields.length, attachments: config.def.attachments.enabled }
+          }, null, 2);
+        } catch (e) {
+          controller = null;
+          result.textContent = 'hfRunForm threw: ' + (e && e.stack || e);
+        }
+      }
+      renderButton.addEventListener('click', render);
+      destroyButton.addEventListener('click', function () {
+        if (controller) controller.destroy();
+        controller = null;
+        result.textContent = 'destroyed; shadow root children: ' + (mount.shadowRoot ? mount.shadowRoot.childNodes.length : 'none') +
+          ', light children: ' + mount.children.length;
+      });
+      embedButton.addEventListener('click', function () {
+        if (!window.hfTestEmbed) {
+          embedOut.textContent = 'embed.js is not loaded. Serve the app folder over HTTP (see the comment at the top of this file).';
+          return;
+        }
+        try {
+          var built = window.hfTestEmbed({ base: BASE, carrierUuid: CARRIER, formKey: item.formKey, rev: 1, def: item.def, captchaSiteKey: '', cors: true });
+          embedOut.textContent = 'snippet: ' + built.snippet.length + ' chars\n' + built.snippet.slice(0, 400) +
+            '\n\n---\npage: ' + built.page.length + ' chars\n' + built.page.slice(0, 400);
+        } catch (e) {
+          embedOut.textContent = 'embed threw: ' + (e && e.stack || e);
+        }
+      });
+      render();
+    }
+
+    Object.keys(cases).forEach(mountCase);
+  })();
+</script>
+<script type="module">
+  import { buildConfig, buildSnippet, buildPage } from '../widgets/builder/embed.js';
+
+  window.hfTestEmbed = function (options) {
+    const config = buildConfig(options);
+    return { snippet: buildSnippet(config), page: buildPage(config) };
+  };
+</script>
+</body>
+</html>

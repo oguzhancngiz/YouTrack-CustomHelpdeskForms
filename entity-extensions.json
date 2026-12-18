@@ -1,0 +1,28 @@
+{
+  "entityTypeExtensions": [
+    {
+      "entityType": "Project",
+      "properties": {
+        "hfStore": { "type": "string" }
+      }
+    },
+    {
+      "entityType": "FeedbackForm",
+      "properties": {
+        "hfCarrier": { "type": "string" }
+      }
+    },
+    {
+      "entityType": "ProjectCustomField",
+      "properties": {
+        "hfLabel": { "type": "string" }
+      }
+    },
+    {
+      "entityType": "Tag",
+      "properties": {
+        "hfTag": { "type": "string" }
+      }
+    }
+  ]
+}
