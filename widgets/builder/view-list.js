@@ -280,7 +280,7 @@ export function mountList(app) {
   async function setStatus(form, status, btn) {
     await withBusy(btn, async () => {
       try {
-        await app.api.write('form/status', { key: form.key, status });
+        await app.api.write('form/status', () => ({ key: app.api.stored(form.key).key, status }));
         const title = form.def.title || form.key;
         const text = status === 'paused'
           ? '"' + title + '" is paused. Customers cannot send it until you resume it.'
@@ -316,7 +316,7 @@ export function mountList(app) {
     });
     if (!ok) return;
     try {
-      await app.api.write('form/delete', { key: form.key });
+      await app.api.write('form/delete', () => ({ key: app.api.stored(form.key).key }));
     } catch (e) {
       showError(e);
       return;

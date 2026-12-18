@@ -248,8 +248,7 @@ export function updateEntry(app, key, options = {}) {
 async function bringUpToDate(app, key, { onStep = () => {} } = {}) {
   // another admin may have saved a newer version: the page must never go back to the one that this tab knows
   await app.api.loadStore();
-  if (!app.store.forms[key]) throw new Error('This form was deleted in the meantime.');
-  if (!app.store.forms[key].carrier.bound) return false;
+  if (!app.api.stored(key).carrier.bound) return false;
   const online = async () => {
     const info = (await app.api.carriers()).find((c) => c.uuid === app.store.forms[key].carrier.uuid);
     if (!info) throw new Error('The online form of this form is no longer in the project. Open Share and create a new direct link.');
@@ -274,7 +273,7 @@ async function bringUpToDate(app, key, { onStep = () => {} } = {}) {
   const content = pageContent(form, info, fields, labelBoxes(plan));
   const current = sameContent(info, content);
   const recorded = pageRecord(form.carrier.page) === pageRecord(content.page);
-  const record = (more) => app.api.record('carrier/page', Object.assign({ key, uuid: form.carrier.uuid, page: content.page }, more));
+  const record = (more) => app.api.write('carrier/page', () => Object.assign({ key, uuid: form.carrier.uuid, page: content.page }, more));
   if (!current) {
     // The rule has to know the new page before customers see it: the answer of the next request may get lost.
     if (!recorded && pageRecord(form.carrier.other) !== pageRecord(content.page)) await record({ next: true });

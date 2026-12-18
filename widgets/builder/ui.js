@@ -633,7 +633,8 @@ export function showTop(ms = 2000) {
  */
 export function showQuestion(now = false) {
   if (held) return () => {};
-  const from = shownLast || document.activeElement;
+  const before = shownLast;
+  const from = before || document.activeElement;
   const ids = [];
   for (let n = from; n && n !== document.body; n = n.parentElement) if (n.id && n.id !== 'app') ids.push(n.id);
   let moved = false;
@@ -653,6 +654,7 @@ export function showQuestion(now = false) {
     if (!moved || working) return;
     // First the view draws the result. It may replace what was there, so look for the same place by its ids.
     setTimeout(() => {
+      if (shownLast !== before) return; // something else came into view, for example why the request failed
       const node = [from].concat(ids.map((id) => document.getElementById(id)))
         .find((n) => n && n !== document.body && n.isConnected && n.offsetHeight > 0);
       if (node) keepInView(node, node.offsetHeight > 300 ? 'nearest' : 'center');

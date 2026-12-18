@@ -72,6 +72,8 @@ export function mountPublish(app, params) {
   if (!app.store.forms[key]) return notFoundView(app);
 
   const form = () => app.store.forms[key];
+  // for changes: another admin may have deleted the form
+  const stored = () => app.api.stored(key);
   const pub = {
     carriers: null,
     carriersError: null,
@@ -94,6 +96,7 @@ export function mountPublish(app, params) {
     // the connected online form that another one replaces
     former: null,
     busy: false,
+    settingUp: false,
     picking: false,
     email: '',
     // what is typed in the boxes, so that drawing a part again does not lose it
@@ -180,7 +183,7 @@ export function mountPublish(app, params) {
   function partError(part, error) {
     // the notice has role=alert, so screen readers read it when it appears; announcing it too would read it twice
     pub.notes[part] = errorNotice(error);
-    if (part === 'top' || (error && error.conflict)) renderAll();
+    if (!form() || part === 'top' || (error && error.conflict)) renderAll();
     else renderPart(part);
   }
 
@@ -352,9 +355,10 @@ export function mountPublish(app, params) {
         : 'It shows your labels, and under them YouTrack\'s own names, such as "Summary".' + (n
           ? ' ' + nameList(pub.rest.map((field) => field.label), 4) + (n === 1 ? ' has no box of its' : ' have no box of their') + ' own there: people write ' +
             (n === 1 ? 'this answer' : 'these answers') + ' into the description box, and the app does not check ' + (n === 1 ? 'it.' : 'them.') + noBoxReasons(f) : '') }),
-      button(f.labels ? 'Change' : 'Show only my labels', {
+      // what it adds to the project can only be said when the fields of the project are known
+      f.labels || app.cache.fields ? button(f.labels ? 'Change' : 'Show only my labels', {
         id: 'hf-look-change', small: true, variant: f.labels ? 'text' : 'default', onClick: () => changeLabels(!f.labels)
-      }));
+      }) : null);
   }
 
   /** Why project fields have no box on the page, as far as the admin can change it. */
@@ -413,18 +417,13 @@ export function mountPublish(app, params) {
     const f = form();
     const back = () => document.getElementById('hf-look-change');
     if (!sure) {
-      if (on && !app.cache.fields) await loadFields();
-      if (on && !app.cache.fields) {
-        partError('link', new Error('The fields of the project could not be loaded. Try again.'));
-        return;
-      }
       const facts = labelFacts(app, f);
       const mine = onlyHere(app.store, key);
       const shared = !!f.carrier.page && Object.keys(f.carrier.page.fields).some((k) => mine.indexOf(f.carrier.page.fields[k].name) < 0);
-      const ok = !on ? await confirmBothNames(mine, shared, back) : !facts || !facts.add.length || await confirmOnlyLabels(facts, back);
+      const ok = !on ? await confirmBothNames(mine, shared, back) : !facts.add.length || await confirmOnlyLabels(facts, back);
       if (!ok) return;
     }
-    if (await act(null, 'link', () => app.api.write('form/labels', { key, labels: on }))) await updateLink();
+    if (await act(null, 'link', () => app.api.write('form/labels', () => ({ key: stored().key, labels: on })))) await updateLink();
   }
 
   function setupTicketLine(issueId) {
@@ -484,6 +483,7 @@ export function mountPublish(app, params) {
   async function runSetup(getCarrier) {
     if (pub.busy) return;
     pub.busy = true;
+    pub.settingUp = true;
     pub.stopped = null;
     let release = () => {};
     try {
@@ -503,7 +503,7 @@ export function mountPublish(app, params) {
       await app.api.loadStore();
       pub.labels = labelsOn();
       // the choice stays with the form, for a setup that goes on later
-      if (form().labels !== pub.labels) await app.api.write('form/labels', { key, labels: pub.labels });
+      if (form().labels !== pub.labels) await app.api.write('form/labels', () => ({ key: stored().key, labels: pub.labels }));
       if (pub.labels && (!form().carrier.bound || isGone()) && !(await addFields(getCarrier))) return;
       if (pub.destroyed) return;
       const carrier = await getCarrier();
@@ -514,6 +514,7 @@ export function mountPublish(app, params) {
       renderAll('hf-carrier-retry');
     } finally {
       pub.busy = false;
+      pub.settingUp = false;
       release();
     }
   }
@@ -571,10 +572,11 @@ export function mountPublish(app, params) {
     if (form().carrier.bound) pub.former = form().carrier;
     const { former } = pub;
     progress('Preparing the new link…');
-    const res = await app.api.write('carrier/prepare', { key, uuid: carrier.uuid, formId: carrier.id, title: carrier.title });
+    const res = await app.api.write('carrier/prepare', () => ({ key: stored().key, uuid: carrier.uuid, formId: carrier.id, title: carrier.title }));
     const nonce = String((res && res.nonce) || '');
     if (!FormCore.STAMP_RE.test(nonce)) throw new Error('The app did not return a setup code. Try again.');
-    if (former && former.uuid !== carrier.uuid) await turnOff(former);
+    // the online form before this one, and one that this page made and could not connect
+    for (const old of [former, pub.created]) if (old && old.uuid !== carrier.uuid) await turnOff(old);
     if (pub.destroyed) return;
     progress('Sending a setup ticket…');
     const sent = await sendSetupTicket({ base: app.base, uuid: carrier.uuid, email, formKey: key, nonce });
@@ -594,7 +596,7 @@ export function mountPublish(app, params) {
     pub.former = null;
     try {
       // a form from a backup can be paused: whoever publishes it wants requests
-      if (!former && form().status === 'paused') await app.api.write('form/status', { key, status: 'live' });
+      if (!former && form().status === 'paused') await app.api.write('form/status', () => ({ key: stored().key, status: 'live' }));
       await updateEntry(app, key, { onStep: progress });
     } catch (e) {
       // the form is connected, and "Update direct link" tries this step again
@@ -621,18 +623,19 @@ export function mountPublish(app, params) {
   }
 
   /**
-   * Turns off the online form that another one replaces. Its link ended with the request before this one, but the page would
-   * still open and refuse people only when they send it (as after deleting a form, view-list.js).
+   * Turns off an online form that another one replaces. Nobody can send it any more, but the page would still open and say so
+   * only then (as after deleting a form, view-list.js).
    */
-  async function turnOff(former) {
-    const info = (pub.carriers || []).find((x) => x.uuid === former.uuid);
+  async function turnOff(carrier) {
+    const info = (pub.carriers || []).find((x) => x.uuid === carrier.uuid);
     if (!info || info.disabled) return;
     progress('Turning off the former link…');
     try {
       await app.api.updateCarrier(info.id, { disabled: true });
       info.disabled = true;
     } catch (e) {
-      pub.notes.link = notice('warning', h('p', { text: 'The former link still opens, but nobody can send it. Turn off "' + info.title + '" in Online Forms.' }));
+      // with its address: the new online form has the same title
+      pub.notes.link = notice('warning', h('p', { text: 'The former link still opens, but nobody can send the form there. Turn it off in Online Forms: ' + directLink({ carrier }, app.base) }));
     }
   }
 
@@ -709,6 +712,10 @@ export function mountPublish(app, params) {
     const picked = await carrierDialog({ carriers: pub.carriers, usedBy, form: form(), returnFocus: () => document.getElementById('hf-carrier-existing') });
     if (!picked) return;
     runSetup(async () => {
+      if (picked.disabled) {
+        progress('Turning on "' + picked.title + '"…');
+        await app.api.updateCarrier(picked.id, { disabled: false });
+      }
       const missing = missingBlocks(picked);
       if (missing.length) {
         progress('Preparing "' + picked.title + '"…');
@@ -749,7 +756,7 @@ export function mountPublish(app, params) {
       } catch (e) {
         if (e.status !== 404) throw e;
       }
-      await app.api.write('carrier/forget-setup', { key });
+      await app.api.write('carrier/forget-setup', () => ({ key: stored().key }));
       renderAll('hf-link-copy');
       announce('Ticket ' + issueId + ' was deleted.');
     });
@@ -830,7 +837,7 @@ export function mountPublish(app, params) {
 
   async function setStatus(btn, status) {
     await act(btn, 'top', async () => {
-      await app.api.write('form/status', { key, status });
+      await app.api.write('form/status', () => ({ key: stored().key, status }));
       renderAll();
       announce(status === 'paused' ? 'The form is paused.' : 'The form is live.');
     });
@@ -847,16 +854,18 @@ export function mountPublish(app, params) {
       returnFocus: () => document.getElementById('hf-part-advanced-title')
     });
     if (!ok) return;
+    const release = holdQuestions();
     await act(btn, 'advanced', async () => {
       // the direct link first: YouTrack would refuse a page that still shows an earlier version
       await updateEntry(app, key);
-      await app.api.write('form/retire-history', { key });
+      await app.api.write('form/retire-history', () => ({ key: stored().key }));
       // what older versions still needed can leave the page now
       await updateEntry(app, key);
       await loadCarriers(true);
       renderAll('hf-part-advanced-title');
       announce('Only the latest version is accepted now.');
     });
+    release();
   }
 
   // ---------------------------------------------------------------- loading
@@ -1035,18 +1044,18 @@ export function mountPublish(app, params) {
     if (!ok || !info) return;
     // YouTrack first: after a declined question nothing is left behind
     if (!(await patchCarrier(btn, { allowedOrigins: withDomains(info.allowedOrigins, domains) }, names + ' is allowed. The code is ready to copy.', 'website'))) return;
-    await act(null, 'website', async () => {
+    const done = await act(null, 'website', async () => {
       pub.typed.domain = '';
-      await app.api.write('form/save', { key, def: form().def, origins: withDomains(form().origins, domains) });
+      await app.api.write('form/save', () => ({ key, def: stored().def, origins: withDomains(stored().origins, domains) }));
       renderAll('hf-copy');
     });
-    document.getElementById('hf-copy')?.focus();
+    if (done) document.getElementById('hf-copy')?.focus();
   }
 
   /** Forgets websites that YouTrack does not allow (from a backup, or removed in Online Forms). Nothing changes in YouTrack. */
   async function dropDomains(btn, domains) {
     await act(btn, 'website', async () => {
-      await app.api.write('form/save', { key, def: form().def, origins: form().origins.filter((o) => !hasDomain(domains, o)) });
+      await app.api.write('form/save', () => ({ key, def: stored().def, origins: stored().origins.filter((o) => !hasDomain(domains, o)) }));
       renderAll('hf-origin-input');
       announce(domains.join(', ') + (domains.length === 1 ? ' was removed.' : ' were removed.'));
     });
@@ -1066,7 +1075,7 @@ export function mountPublish(app, params) {
     const keep = (o) => bare(o) !== domain;
     if (!(await patchCarrier(btn, { allowedOrigins: info.allowedOrigins.filter(keep) }, domain + ' was removed.', 'website'))) return;
     await act(null, 'website', async () => {
-      await app.api.write('form/save', { key, def: form().def, origins: form().origins.filter(keep) });
+      await app.api.write('form/save', () => ({ key, def: stored().def, origins: stored().origins.filter(keep) }));
       renderAll('hf-origin-input');
     });
   }
@@ -1106,6 +1115,7 @@ export function mountPublish(app, params) {
     };
     return h('div', null,
       /^http:/i.test(app.base) ? notice('warning', h('p', { text: 'This YouTrack has an http:// address. Browsers block requests from https:// pages to it, so the form cannot be sent from them.' })) : null,
+      isInternal(app.base) ? h('p', { class: 'hf-hint', text: 'The code sends requests to ' + app.base + ', the address at which you opened YouTrack. If your customers cannot open it, open YouTrack at its public address and copy the code there.' }) : null,
       h('p', { text: 'Paste it where the form should appear. After you change the form, copy the code again; pages with the earlier code keep working.' }),
       h('div', { class: 'hf-row' },
         button('Copy code', { id: 'hf-copy', onClick: () => copy(snippet) }),
@@ -1156,7 +1166,7 @@ export function mountPublish(app, params) {
         return;
       }
       act(b, 'website', async () => {
-        await app.api.write('form/save', { key, def: form().def, pageUrl: read.url });
+        await app.api.write('form/save', () => ({ key, def: stored().def, pageUrl: read.url }));
         pub.typed.pageUrl = form().pageUrl;
         renderAll();
         announce(read.url ? 'The address is saved.' : 'The address is removed.');
@@ -1234,9 +1244,9 @@ export function mountPublish(app, params) {
     pub.abort.abort();
   }
 
-  /** The setup runs in this view: leaving stops it. */
+  /** A setup runs in this view: leaving stops it. An update of the link goes on, as after saving in the editor. */
   async function canLeave() {
-    return !pub.busy || confirmDialog({
+    return !pub.settingUp || confirmDialog({
       title: 'Leave while the link is being made?',
       body: [h('p', { text: 'The setup stops here. Open this page again to go on.' })],
       confirmLabel: 'Leave',

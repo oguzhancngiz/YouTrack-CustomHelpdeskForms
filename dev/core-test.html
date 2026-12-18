@@ -374,12 +374,12 @@ async function run(M, P) {
         });
         return { blocks: online.blocks };
       },
-      write: async (path, body) => { calls.push(path); Object.values(body.page.fields).forEach((x) => { x.stamp = 'stamp' + x.id.replace('-', 'x') + 'stamp'; }); const c = app.store.forms.f.carrier; const page = C.normalizePage(body.page);
+      stored: (key) => app.store.forms[key],
+      write: async (path, make) => { const body = make(); calls.push(path); Object.values(body.page.fields).forEach((x) => { x.stamp = 'stamp' + x.id.replace('-', 'x') + 'stamp'; }); const c = app.store.forms.f.carrier; const page = C.normalizePage(body.page);
         if (body.next) calls.push('(next)');
         app.store.forms.f = Object.assign({}, app.store.forms.f, { carrier: Object.assign({}, c, body.next ? { other: page } : { page, other: c.page }) }); }
     }
   };
-  app.api.record = app.api.write;
   eq('page: not current before', current(), false);
   eq('page: updated', [await P.updateEntry(app, 'f'), calls.splice(0)], [true, ['carrier/page', '(next)', 'update', 'carrier/page']]);
   eq('page: current afterwards', [current(), await P.updateEntry(app, 'f'), calls.splice(0)], [true, false, []]);

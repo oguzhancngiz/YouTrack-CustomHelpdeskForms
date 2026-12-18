@@ -230,7 +230,7 @@ function createdId(res) {
 
 /**
  * createApi({ host, project, getStore, setStore }) → API used by the views.
- * Writes add the current store revision; a 409 reloads the store and throws an ApiError with conflict: true.
+ * Writes add the current store revision; see send() for what happens when another admin saved something in the meantime.
  */
 export function createApi({ host, project, getStore, setStore }) {
   // the names of all custom fields of the project, from the last projectFields()
@@ -290,16 +290,24 @@ export function createApi({ host, project, getStore, setStore }) {
     return run;
   }
 
-  /** POST to the backend with the store revision; updates the store from the answer. */
+  /**
+   * POST to the backend with the store revision; updates the store from the answer. When another admin saved something since
+   * the store was read, the newest one is loaded. A function as `body` is then called again: it returns what is right for
+   * the store as it is now, or throws. A plain `body` ends with an ApiError that has conflict: true.
+   */
   async function send(path, body) {
-    try {
-      const res = await backend(path, { method: 'POST', body: Object.assign({ rev: getStore().rev }, body) });
-      if (res && res.store) setStore(res.store);
-      return res || {};
-    } catch (e) {
-      if (e.status !== 409) throw e;
-      await recoverFromConflict(e);
-      throw new ApiError(CONFLICT_MESSAGE, { status: 409, data: e.data, conflict: true });
+    const make = typeof body === 'function' ? body : null;
+    for (let tries = 1; ; tries++) {
+      const data = Object.assign({ rev: getStore().rev }, make ? make() : body);
+      try {
+        const res = await backend(path, { method: 'POST', body: data });
+        if (res && res.store) setStore(res.store);
+        return res || {};
+      } catch (e) {
+        if (e.status !== 409) throw e;
+        await recoverFromConflict(e);
+        if (!make || tries > 3) throw new ApiError(CONFLICT_MESSAGE, { status: 409, data: e.data, conflict: true });
+      }
     }
   }
 
@@ -308,6 +316,13 @@ export function createApi({ host, project, getStore, setStore }) {
     youtrack,
     loadStore,
     write,
+
+    /** The form as it is stored now. Another admin may have deleted it. */
+    stored(key) {
+      const form = getStore().forms[key];
+      if (!form) throw new ApiError('This form was deleted in the meantime.');
+      return form;
+    },
 
     async carrierStatus(key) {
       return backend('carrier/status', { query: { key } });
@@ -330,17 +345,6 @@ export function createApi({ host, project, getStore, setStore }) {
       return (Array.isArray(list) ? list : []).map(normalizeProjectField)
         .filter((f) => f.id && f.name && Object.prototype.hasOwnProperty.call(FormCore.FIELD_TYPE_INPUTS, f.type) &&
           !FormCore.isSlaField(f));
-    },
-
-    /** Like write, for what does not depend on the version that the admin saw: after a conflict it is sent again. */
-    async record(path, body) {
-      for (let tries = 1; ; tries++) {
-        try {
-          return await write(path, body);
-        } catch (e) {
-          if (!e.conflict || tries > 3) throw e;
-        }
-      }
     },
 
     projectFieldNames: () => fieldNames,

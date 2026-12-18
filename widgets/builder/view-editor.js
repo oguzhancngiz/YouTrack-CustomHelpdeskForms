@@ -406,9 +406,16 @@ export function mountEditor(app, params) {
         const def = FormCore.normalizeDefinition(ed.draft).def;
         const rows = ed.draft.fields.slice();
         const before = new Set(Object.keys(app.store.forms));
-        const body = { def };
         const oldRev = ed.form ? ed.form.rev : 0;
-        if (ed.key) body.key = ed.key;
+        const body = () => {
+          if (!ed.key) return { def };
+          // Another admin may have saved this form, also while its link was being updated. Changes of other forms do not matter,
+          // and when it already is as it should be, the answer to an earlier try got lost.
+          const latest = app.store.forms[ed.key];
+          const isNow = (what) => !!latest && JSON.stringify(latest.def) === JSON.stringify(what);
+          if (!isNow(ed.form.def) && !isNow(def)) throw Object.assign(new Error('changed'), { conflict: true });
+          return { key: ed.key, def };
+        };
         try {
           ed.writing = app.api.write('form/save', body);
           const res = await ed.writing;

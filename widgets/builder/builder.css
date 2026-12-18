@@ -702,6 +702,10 @@ ol {
   overflow-wrap: anywhere;
 }
 
+.hf-dialog-body:focus-visible {
+  outline-offset: -2px;
+}
+
 .hf-dialog-actions {
   display: flex;
   flex-wrap: wrap;

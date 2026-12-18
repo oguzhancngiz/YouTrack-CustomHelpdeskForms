@@ -65,7 +65,7 @@ export function fieldWords(names) {
 function optionNotes(carrier, ctx) {
   const notes = [];
   if (ctx.usedBy.has(carrier.uuid)) notes.push(['error', 'Already used by the custom form "' + ctx.usedBy.get(carrier.uuid) + '".']);
-  if (carrier.disabled) notes.push(['warning', 'Turned off. Turn it on in Online Forms first, or the setup fails.']);
+  if (carrier.disabled) notes.push(['warning', 'Turned off. The setup turns it on.']);
   if (carrier.useCaptcha) notes.push(['warning', 'CAPTCHA is on. Turn it off during the setup, or the setup ticket is refused.']);
   const required = requiredOtherBlocks(carrier);
   if (required.length) {
