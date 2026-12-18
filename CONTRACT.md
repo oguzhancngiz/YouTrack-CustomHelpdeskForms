@@ -75,7 +75,8 @@ envelope and error tags. Read it first. Never duplicate its rules elsewhere: cal
 - `POST admin/customFieldSettings/bundles/enum/{id}` with `values` replaces the set: values left out are removed, `ordinal`
   gives the order.
 - Extension properties work on `ProjectCustomField`, in HTTP handlers and in the rule.
-- The page sends a date as `yyyy-MM-dd` and a date and time as a number (read in its code).
+- The page sends a date as the time of midnight where the visitor is, and a date and time as a time, too (read in its code, not
+  measured). `dayOf` in intake.js finds the day for every time zone up to UTC+11:30.
 - HTTP handlers: the platform enforces an endpoint's `permissions` (403 for guest). Endpoints without `permissions`
   are callable by the guest account where guest is not banned – every endpoint here declares `UPDATE_PROJECT`.
 - `HELPDESK_CHANNEL` widget = a card in Project settings > Channels, next to Email and Online Forms; it opens the
@@ -105,7 +106,8 @@ Store (`hfStore`) = `{ v, rev, forms: { [formKey]: Form }, pending: { [formKey]:
 `page = { rev, boxes: [field key], more, fields: { [field key]: { id, name, stamp } }, own: { [field key]: name } }` or null:
 what YouTrack's page shows now. `fields` are the label fields, `own` names the custom field whose box a field has instead
 ("Saved to" may be another one by now). Requests from that page are checked against version `rev`, so a page that could not
-be updated keeps working.
+be updated keeps working. When the project no longer has a field with the name in `own`, it was renamed, and the rule takes
+the present "Saved to" (`boxField`).
 `other` is the page that an update is about to show, and afterwards the one before it: the rule takes the one whose boxes
 hold the answers (`usedPage`), and tries a newer `other` before it refuses a request, so a request gets through at every
 moment of an update and from pages that were opened earlier. `last` has the last version of every deleted form: a form with

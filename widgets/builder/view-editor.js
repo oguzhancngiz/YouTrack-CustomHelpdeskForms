@@ -414,7 +414,8 @@ export function mountEditor(app, params) {
         showProblems(slot);
         return;
       }
-      if (ed.form && !ed.dirty) {
+      // What is stored decides, not what was loaded: the project may have given the fields new ids or types (takeTypes).
+      if (ed.form && JSON.stringify(FormCore.normalizeDefinition(ed.draft).def) === JSON.stringify(ed.form.def)) {
         if (publish) await app.go('publish', { key: ed.key });
         else if (ed.linkOld) showSaved({}); // the link did not follow the last save: try again
         else showUnchanged();

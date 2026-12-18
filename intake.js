@@ -264,10 +264,8 @@ function intake(ctx) {
 
   const form = findFormByStamp(store, stamp);
   if (!form) {
-    if (!envelope.found) {
-      // YouTrack's page of a form that was deleted or has another link now. The stamp does not say which: both languages.
-      return refuse({ key: '(unknown)' }, 'unknown', core.t('en', 'srvGone') + ' / ' + core.t('tr', 'srvGone'));
-    }
+    // YouTrack's page of a form that was deleted or has another link now. The stamp does not say which: both languages.
+    if (!envelope.found) return refuse({ key: '(unknown)' }, 'unknown', core.t('en', 'srvGone') + ' / ' + core.t('tr', 'srvGone'));
     // an old carrier of a form that now uses another one: answer in the language of the form the page names
     const named = envelope.found && !envelope.error && typeof envelope.payload.f === 'string' &&
       Object.prototype.hasOwnProperty.call(store.forms, envelope.payload.f) ? store.forms[envelope.payload.f] : null;
@@ -383,13 +381,12 @@ function refuse(form, code, text) {
  * is empty), or null when there is nothing to check: the field is gone, its condition hides it, or its type changed
  * and is checked by YouTrack alone.
  */
-function readBox(issue, field, name) {
-  const projectField = attempt(() => issue.project.findFieldByName(name), null);
+function readBox(issue, field, projectField) {
   if (!projectField || !isVisible(issue, projectField)) return null;
   const type = attempt(() => String(projectField.typeName), '');
   if (!core.inputFits(field.input, { kind: 'field', type: type })) return null;
   return attempt(() => {
-    const value = issue.fields[name];
+    const value = issue.fields[projectField.name];
     if (value === null || value === undefined) return { type: type, value: undefined };
     if (MULTI_BUNDLE.indexOf(type) >= 0) {
       const names = [];
@@ -447,18 +444,12 @@ function labelValue(issue, projectField) {
   }, undefined);
 }
 
-/** Names of the default values that the project has for a field. Every new ticket has them, whatever people chose. */
-function defaultNames(projectField) {
-  return attempt(() => {
-    const names = [];
-    projectField.defaultValues.forEach((item) => names.push(item.name));
-    return names;
-  }, []);
-}
-
-/** Whether someone chose this value of a field: it is there, and it is not just the default of the project. */
+/** Whether someone chose this value of a list. The default that the project may have for it is in every new ticket. */
 function isChosen(projectField, value) {
-  return value !== undefined && ![].concat(value).every((name) => defaultNames(projectField).indexOf(name) >= 0);
+  if (value === undefined) return false;
+  const defaults = [];
+  attempt(() => projectField.defaultValues.forEach((item) => { defaults.push(item.name); })); // only lists have them
+  return ![].concat(value).every((name) => defaults.indexOf(name) >= 0);
 }
 
 function hasAnswers(issue) {
@@ -514,25 +505,37 @@ function keepAnswers(issue, answers) {
   issue.description = [String(issue.description || '').trim(), given.map(answerLine).join('  \n')].filter(Boolean).join('\n\n');
 }
 
-/** The custom field whose box the page has for `field`. "Saved to" may be another one by now. */
-function boxName(page, field) {
-  return Object.prototype.hasOwnProperty.call(page.own, field.key) ? page.own[field.key] : field.target.name;
+function findField(issue, name) {
+  return attempt(() => issue.project.findFieldByName(name), null);
 }
 
-/** Whether someone chose a value in the box of this custom field. */
-function isBoxFilled(issue, name) {
-  const projectField = attempt(() => issue.project.findFieldByName(name), null);
-  return !!projectField && isVisible(issue, projectField) && isChosen(projectField, labelValue(issue, projectField));
+/**
+ * The custom field whose box a page has for `field`, or null. "Saved to" may be another one by now (Page.own). When the
+ * project has no field with the old name, it was renamed and the form was repaired.
+ */
+function boxField(issue, page, field) {
+  const own = Object.prototype.hasOwnProperty.call(page.own, field.key) ? findField(issue, page.own[field.key]) : null;
+  return own || findField(issue, field.target.name);
 }
 
-/** Where a page puts its answers: stamps of label fields, '(summary)', '(description)', '(field:<name>)'. */
-function answerPlaces(form, page) {
+/** Where a page puts its answers: stamps of label fields, '(summary)', '(description)', 'field:' and the name of another field. */
+function answerPlaces(issue, form, page) {
   const def = core.definitionForRevision(form, page.rev);
   if (!def) return [];
-  return def.fields.filter((f) => page.boxes.indexOf(f.key) >= 0 && f.target)
-    .map((f) => (Object.prototype.hasOwnProperty.call(page.fields, f.key) ? page.fields[f.key].stamp
-      : f.target.kind === 'field' ? '(field:' + boxName(page, f) : '(' + f.target.kind + ')'))
-    .concat(page.more ? '(description)' : []).filter((place) => place !== '(email)');
+  return def.fields.filter((f) => page.boxes.indexOf(f.key) >= 0 && f.target && f.target.kind !== 'email').map((f) => {
+    if (Object.prototype.hasOwnProperty.call(page.fields, f.key)) return page.fields[f.key].stamp;
+    const projectField = f.target.kind === 'field' ? boxField(issue, page, f) : null;
+    return projectField ? 'field:' + projectField.name : '(' + f.target.kind + ')';
+  }).concat(page.more ? '(description)' : []);
+}
+
+/** Whether someone filled in one of the answerPlaces. A value that is the project's default does not count. */
+function isFilled(issue, answers, place) {
+  if (place === '(summary)') return !!String(issue.summary || '').trim();
+  if (place === '(description)') return !!String(issue.description || '').trim();
+  if (place.indexOf('field:') !== 0) return !!answers[place] && answers[place].chosen;
+  const projectField = findField(issue, place.slice(6));
+  return !!projectField && isVisible(issue, projectField) && isChosen(projectField, labelValue(issue, projectField));
 }
 
 /**
@@ -542,12 +545,9 @@ function answerPlaces(form, page) {
 function usedPage(issue, form, answers) {
   const { page, other } = form.carrier;
   if (!page || !other) return page || other;
-  const one = answerPlaces(form, page);
-  const two = answerPlaces(form, other);
-  const filled = (place) => (place === '(summary)' ? !!String(issue.summary || '').trim()
-    : place === '(description)' ? !!String(issue.description || '').trim()
-    : place.indexOf('(field:') === 0 ? isBoxFilled(issue, place.slice(7)) : !!answers[place] && answers[place].chosen);
-  const only = (a, b) => a.some((place) => b.indexOf(place) < 0 && filled(place));
+  const one = answerPlaces(issue, form, page);
+  const two = answerPlaces(issue, form, other);
+  const only = (a, b) => a.some((place) => b.indexOf(place) < 0 && isFilled(issue, answers, place));
   return only(two, one) && !only(one, two) ? other : page;
 }
 
@@ -559,19 +559,21 @@ function ticked(field, name) {
 }
 
 /** Whether the value of a list is the project's default, which nobody chose. True when YouTrack does not say. */
-function isProjectDefault(issue, field, value) {
+function isProjectDefault(projectField, value) {
   return attempt(() => {
     const names = [];
-    issue.project.findFieldByName(field.target.name).defaultValues.forEach((item) => names.push(item.name));
-    return [].concat(value).every((name) => names.indexOf(name) >= 0 || field.options.indexOf(name) >= 0);
+    projectField.defaultValues.forEach((item) => names.push(item.name));
+    return [].concat(value).every((name) => names.indexOf(name) >= 0);
   }, true);
 }
 
-/** Whether the list in the project no longer has every choice of the form: then YouTrack's page cannot offer them. */
-function listChanged(issue, field) {
-  const projectField = attempt(() => issue.project.findFieldByName(field.target.name), null);
-  return !!projectField && core.BUNDLE_TYPES.indexOf(attempt(() => String(projectField.typeName), '')) >= 0 &&
-    field.options.some((name) => !findOption(issue, projectField, name));
+/** Whether the project no longer offers every choice of the form: then YouTrack's page does not either. */
+function listChanged(projectField, field) {
+  if (core.BUNDLE_TYPES.indexOf(attempt(() => String(projectField.typeName), '')) < 0) return false;
+  return field.options.some((name) => {
+    const option = attempt(() => projectField.findValueByName(name), null);
+    return !option || option.isArchived === true;
+  });
 }
 
 /** The problems of a request, in the words of the form: what is missing first, then up to three wrong values. */
@@ -600,11 +602,11 @@ function intakePage(issue, form, answers, retry) {
 
   const typed = core.cleanText(issue.description, core.LIMITS.textMax, true);
   const data = {};
-  const types = {};
+  const types = Object.create(null);
+  const sources = Object.create(null); // the custom fields of the boxes
   const labeled = [];
   const boxes = [];
   const rest = [];
-  const moved = [];
   let typedIn = null;
   def.fields.forEach((field) => {
     const kind = field.target ? field.target.kind : '';
@@ -631,13 +633,13 @@ function intakePage(issue, form, answers, retry) {
       // the box also holds the answers for the fields without one
       boxes.push(page.more ? Object.assign({}, field, { maxLength: core.LIMITS.textMax }) : field);
     } else if (kind === 'field') {
-      const name = boxName(page, field);
-      const box = readBox(issue, field, name);
+      const projectField = boxField(issue, page, field);
+      const box = readBox(issue, field, projectField);
       if (!box) return;
       if (box.value !== undefined) data[field.key] = box.value;
-      // without a type the value is written to where the form saves it now
-      if (name === field.target.name) types[field.key] = box.type;
-      else if (box.value !== undefined) moved.push({ name: name, many: MULTI_BUNDLE.indexOf(box.type) >= 0 });
+      sources[field.key] = projectField;
+      // the answer is in the box of another field than the one the form saves it to now: without a type, it is written there
+      if (projectField.name.toLowerCase() === field.target.name.toLowerCase()) types[field.key] = box.type;
       boxes.push(field);
     }
   });
@@ -654,33 +656,40 @@ function intakePage(issue, form, answers, retry) {
   const missing = errors.filter(isMissing).map((e) => core.fieldByKey(shown, e.key));
   if (page.more && !typed) rest.filter((f) => f.required).forEach((f) => missing.push(f));
   // A value that the form does not offer: in a label field someone changed the list in the project, so the choice goes to
-  // the description; elsewhere an optional list shows the project's default value, which nobody chose.
+  // the description. Elsewhere the page may show the project's default value, which nobody chose (alone it is no answer to
+  // a required question), or the list of the project is another one by now. Then the value stays where YouTrack put it.
   const unknown = errors.filter((e) => e.code === 'option' && labeled.some((field) => field.key === e.key));
-  const offered = (field) => [].concat(data[field.key]).some((name) => field.options.indexOf(name) >= 0);
-  const isDefault = (field) => listChanged(issue, field) || ((!field.required || offered(field)) && isProjectDefault(issue, field, data[field.key]));
+  const isDefault = (field) => {
+    const names = [].concat(data[field.key]);
+    const others = names.filter((name) => field.options.indexOf(name) < 0);
+    return listChanged(sources[field.key], field) || ((!field.required || others.length < names.length) && isProjectDefault(sources[field.key], others));
+  };
   const wrong = errors.filter((e) => !isMissing(e) && unknown.indexOf(e) < 0 && (e.code !== 'option' || !isDefault(core.fieldByKey(shown, e.key))));
   if (missing.length || wrong.length) {
     const problem = retry ? retry.problem : [missing.length ? 'required' : 'invalid', problemText(shown, missing, wrong)];
-    // An update is under way, or its last step got lost: YouTrack may show the newer page already.
+    // an update is under way, or its last step got lost: YouTrack may show the newer page already
     const { other } = form.carrier;
-    if (!retry && other && other !== page && other.rev > page.rev) {
+    if (!retry && other && other.rev > page.rev) {
       Object.keys(answers).forEach((stamp) => { answers[stamp].asked = false; });
       return intakePage(issue, form, answers, { page: other, problem: problem });
     }
-    // a page that was open before the last update does not have a new question
-    const isNew = !retry && !!other && other !== page && missing.some((f) => other.boxes.indexOf(f.key) < 0);
+    // a page that was open before the last update does not have a question, or its box, that is new since then
+    const before = !retry && other && other !== page ? core.definitionForRevision(form, other.rev) : null;
+    const isNew = !!before && missing.some((f) => other.boxes.indexOf(f.key) < 0 &&
+      (page.boxes.indexOf(f.key) >= 0 || !core.fieldByKey(before, f.key)));
     return refuse(form, problem[0], problem[1] + (isNew ? ' ' + core.t(def.locale, 'srvReload') : ''));
   }
-  moved.forEach((box) => attempt(() => {
-    if (box.many) issue.fields[box.name].clear();
-    else issue.fields[box.name] = null;
+  Object.keys(values).filter((key) => sources[key] && !types[key]).forEach((key) => attempt(() => {
+    if (Array.isArray(values[key])) issue.fields[sources[key].name].clear();
+    else issue.fields[sources[key].name] = null;
   }));
-  // of several choices, those that the form offers are saved where they belong, the others go to the description
+  // a custom field gets those of several choices that the form offers, the others go to the description
   const unknownLines = unknown.map((e) => {
     const field = core.fieldByKey(def, e.key);
-    const known = [].concat(data[e.key]).filter((name) => field.options.indexOf(name) >= 0);
+    const names = [].concat(data[e.key]);
+    const known = field.target.kind === 'field' ? names.filter((name) => field.options.indexOf(name) >= 0) : [];
     if (known.length) values[e.key] = known;
-    return valueLine(def, field, [].concat(data[e.key]).filter((name) => known.indexOf(name) < 0));
+    return valueLine(def, field, names.filter((name) => known.indexOf(name) < 0));
   });
   fill(issue, form, shown, page.rev, values, {
     // answers that this version does not ask for: the page was open since before a change

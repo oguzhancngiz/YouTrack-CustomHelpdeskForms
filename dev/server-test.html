@@ -315,6 +315,7 @@
   const toMobile = define([field('p', 'text', 'Mobile', 'string', { label: 'Phone number', required: true })]);
   const phoneBox = { rev: 1, boxes: ['email', 's', 'p'], more: false, own: { p: 'Phone' } };
   eq('page: the box of another field than the one that the form saves to now', page({ spec: phones, def: toMobile, page: phoneBox, set: { Phone: '555' } }).fields, { Mobile: '555' });
+  eq('page: the custom field of the box has another name now, and the form was repaired', page({ spec: { Mobile: { type: 'string' } }, def: toMobile, page: phoneBox, set: { Mobile: '555' } }).fields, { Mobile: '555' });
   eq('two pages: the box of the field before', page({ spec: phones, def: toMobile, page: Object.assign({}, phoneBox, { own: { p: 'Mobile' } }), other: phoneBox, set: { Phone: '555' } }).fields, { Mobile: '555' });
   const kinds = { Kind: { type: 'enum[1]', values: ['A', 'B', 'C'], defaults: ['C'] }, Label: carry('k', 'enum[1]', 'Kind*', { values: ['A', 'B'] }) };
   const asLabel = { rev: 1, boxes: ['email', 's', 'k'], more: false, fields: { k: { id: '5-1', name: 'x', stamp: 'labelstampkx' } } };
@@ -443,6 +444,12 @@
     const again = save(p7, define([])).json;
     return [again.key === made, again.store.forms[made].rev];
   })(), [true, 3]);
+  eq('a form whose key is the name of something in JavaScript', (() => {
+    const p10 = makeProject({});
+    const called = (def) => Object.assign({}, def, { title: 'Constructor' });
+    const first = save(p10, called(define([]))).json;
+    return [first.key, first.store.forms[first.key].rev, save(p10, called(define([MESSAGE])), { key: first.key }).json.store.forms[first.key].rev];
+  })(), ['constructor', 1, 2]);
   eq('a form from a backup does not use the versions of the deleted one again', (() => {
     const p9 = makeProject({});
     const key = save(p9, define([])).json.key;

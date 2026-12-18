@@ -755,16 +755,17 @@
    *     origins: [origin], pageUrl: address of the page that shows the form or '', labels: the direct link shows only
    *     the labels of the form (it then needs label fields), updatedAt, updatedBy }
    * Page (what YouTrack's own page of the online form shows; null until the builder filled it)
-   *   { rev, boxes: [field key], more: boolean, fields: { [field key]: { id, name, stamp } } }
+   *   { rev, boxes: [field key], more: boolean, fields: { [field key]: { id, name, stamp } }, own: { [field key]: name } }
    *     rev: the revision it shows; boxes: the fields that have a box of their own there; more: whether it asks for
    *     the others in the text above its description box (see pagePlan); fields: the boxes that are label fields
-   *     (labelField), with the stamp by which the rule knows them (ProjectCustomField.hfLabel, set by the backend)
+   *     (labelField), with the stamp by which the rule knows them (ProjectCustomField.hfLabel, set by the backend);
+   *     own: the names of the custom fields that the other boxes belong to
    * Only the backend writes it; the intake rule reads it (and writes `carrier.bound` when a carrier is connected).
    */
   function normalizeStore(raw) {
     var src = isObject(raw) ? raw : {};
     // `last`: the last version of every deleted form, so that a new form with the same key goes on counting from there
-    var store = { v: VERSION, rev: clampInt(src.rev, 0, 1e9, 0), forms: {}, pending: {}, last: {} };
+    var store = { v: VERSION, rev: clampInt(src.rev, 0, 1e9, 0), forms: {}, pending: {}, last: Object.create(null) };
     Object.keys(isObject(src.last) ? src.last : {}).forEach(function (key) {
       if (FORM_KEY_RE.test(key) && clampInt(src.last[key], 1, 1e9, 0)) store.last[key] = clampInt(src.last[key], 1, 1e9, 0);
     });
