@@ -27,7 +27,7 @@
  *     for in the text above the description box (FormCore.pagePlan).
  */
 import { BLOCK_TYPES, takesFiles } from './publish-carrier.js';
-import { findTargetField } from './model.js';
+import { findTargetField, onSite, siteLanguage } from './model.js';
 import { labelPlan, labelBoxes, ownBox, makeLabelFields, boxProblem, inTurn } from './label-fields.js';
 
 export { boxProblem };
@@ -75,12 +75,25 @@ function restText(def, rest) {
   return esc(say(def, 'pageAlso')) + '\n\n' + items.join('\n');
 }
 
+// Labels that say the same as "Email address", the name that YouTrack gives its box.
+const EMAIL_NAMES = {
+  en: /^(your )?e ?mail( address)?$/,
+  tr: /^(e ?posta|mail)( adresi(niz)?)?$/,
+  de: /^(ihre |deine )?e ?mail( adresse)?$/
+};
+
 /**
- * Whether a label says the same as "Email address", the name that YouTrack gives the box. A label in another language does
- * not: YouTrack writes its name in the language of the whole YouTrack, not in the one of the form.
+ * How YouTrack's page shows the label of the email field: '' (YouTrack's own name for the box says the same), 'above' (as a
+ * text above the box) or 'help' (behind the question mark next to the name). YouTrack writes its name in the language of the
+ * profile, or in its own when nobody is signed in, and no form can change that. So a form in another language has its label
+ * above the box, where everybody sees it.
  */
-function isEmailName(label) {
-  return /^(your )?e ?mail( address)?$/.test(label.toLowerCase().replace(/[^a-z]+/g, ' ').trim());
+export function emailLabelPlace(def, label) {
+  const words = label.toLocaleLowerCase('tr').replace(/ı/g, 'i').replace(/[^a-zäçğöşü]+/g, ' ').trim();
+  const said = Object.keys(EMAIL_NAMES).filter((lang) => EMAIL_NAMES[lang].test(words));
+  if (said.indexOf(siteLanguage()) >= 0 || !label.trim()) return '';
+  if (def.locale === FormCore.AUTO) return said.length ? '' : 'help';
+  return def.locale === siteLanguage() ? 'help' : 'above';
 }
 
 // ------------------------------------------------------------------ the page
@@ -92,7 +105,7 @@ function isEmailName(label) {
  * the record that the intake rule needs (Page in form-core.js), and the fields without a box.
  */
 export function pageContent(form, info, fields, labels = new Map()) {
-  const def = form.def;
+  const def = onSite(form.def);
   const plan = FormCore.pagePlan(def, (field) => !boxProblem(form, field, fields), (field) => labels.has(field.key));
   const rest = plan.rest.map((key) => FormCore.fieldByKey(def, key));
   const blocks = [];
@@ -126,9 +139,9 @@ export function pageContent(form, info, fields, labels = new Map()) {
       return;
     }
     if (kind === 'email' && form.labels) {
-      // The one box that YouTrack always calls "Email address". Two names for it would confuse, so the label is in its help.
-      const label = isEmailName(field.label) ? '' : field.label;
-      blocks.push({ type: BLOCK_TYPES.email, description: [label, field.help].filter(Boolean).join('\n') });
+      const place = emailLabelPlace(form.def, field.label);
+      if (place === 'above') text(esc(field.label));
+      blocks.push({ type: BLOCK_TYPES.email, description: [place === 'help' && field.label, field.help].filter(Boolean).join('\n') });
       return;
     }
     if (kind === 'field') {
@@ -160,11 +173,13 @@ export function pageContent(form, info, fields, labels = new Map()) {
     if (labels.has(key)) named[key] = { id: labels.get(key).id, name: labels.get(key).name };
     else if (target.kind === 'field') own[key] = findTargetField(fields, target).name;
   });
+  const page = { rev: form.rev, boxes: plan.boxes, more: rest.length > 0, fields: named, own };
+  if (form.def.locale === FormCore.AUTO) page.lang = def.locale;
   return {
     title: def.title,
     confirmationText: def.successMessage || say(def, 'success'),
     blocks,
-    page: { rev: form.rev, boxes: plan.boxes, more: rest.length > 0, fields: named, own },
+    page,
     rest
   };
 }
@@ -206,7 +221,7 @@ function blockList(info, content) {
 function pageRecord(page) {
   if (!page) return '';
   const fields = Object.keys(page.fields).sort().map((key) => [key, page.fields[key].id, page.fields[key].name]);
-  return JSON.stringify([page.rev, page.boxes, page.more, fields, Object.keys(page.own).sort().map((key) => [key, page.own[key]])]);
+  return JSON.stringify([page.rev, page.boxes, page.more, page.lang || '', fields, Object.keys(page.own).sort().map((key) => [key, page.own[key]])]);
 }
 
 /**

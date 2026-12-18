@@ -17,7 +17,7 @@
     python dev/ui-test.py [editor|publish|list|together] [--pictures FOLDER]
 
 Serves the project itself on a free port. The parts run at the same time, each in its own browser."""
-import functools, http.server, os, sys, threading, time
+import functools, http.server, json, os, sys, threading, time
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -139,12 +139,17 @@ def editor(t):
     t.eq('nothing to save', t.text('.hf-messages'), 'There are no changes to save.')
     p.click('All forms', 0.4)
     p.click('New form', 0.4)
+    t.eq('a new form speaks the language of the viewer', p.js("(() => { const s = document.getElementById('hf-set-locale'); return [s.value, ...[...s.options].map((o) => o.textContent)]; })()"),
+         ['auto', 'YouTrack language of the viewer', 'English', 'Deutsch', 'Türkçe'])
+    t.eq('the email row says nothing more then', 'direct link' in t.text('.hf-fields > li .hf-field-meta'), False)
     p.js("{ const s = document.getElementById('hf-set-locale'); s.value = 'tr'; s.dispatchEvent(new Event('change', { bubbles: true })); }")
     time.sleep(0.2)
     t.eq('a new form changes its language', t.labels(), ['E-posta adresiniz', 'Konu', 'Mesajınız'])
     p.js("{ const s = document.getElementById('hf-set-locale'); s.value = 'de'; s.dispatchEvent(new Event('change', { bubbles: true })); }")
     time.sleep(0.2)
     t.eq('and again, to German', t.labels(), ['Ihre E-Mail-Adresse', 'Betreff', 'Nachricht'])
+    t.eq('the email row says what the link shows', t.text('.hf-fields > li .hf-field-meta').endswith('the direct link also says "Email address"'), True)
+    t.eq('the hint of the language too', 'stands above the email box' in p.js("document.getElementById('hf-set-locale').closest('.hf-control').textContent"), True)
     p.click('All forms', 0.3)
     p.until("document.querySelector('.hf-forms') || document.querySelector('dialog[open]')")
 
@@ -216,6 +221,21 @@ def forms(t):
     p.click('All forms', 0.4)
     p.click('How it works', 0.5)
     t.eq('help', 'Design' in t.text('dialog[open]'), True)
+    p.key('Escape', 0, 0.3)
+    # a backup that sends an answer elsewhere says so before it is imported
+    p.js('''((form) => {
+      const field = form.def.fields.find((f) => f.target.kind === 'field');
+      field.target = { kind: 'line' };
+      form.def.presets.tags.push({ key: 'sometagcode1234', name: 'newsletter' });
+      const list = new DataTransfer();
+      list.items.add(new File([JSON.stringify({ app: 'custom-helpdesk-forms', forms: { 'support-request': form } })], 'backup.json', { type: 'application/json' }));
+      const input = document.querySelector('input[type=file]');
+      input.files = list.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    })(%s)''' % json.dumps(t.store()['forms']['support-request']))
+    p.until("document.querySelector('dialog[open] .hf-import-changes')")
+    told = t.text('dialog[open] .hf-import-changes')
+    t.eq('an import says what it changes', ['until now: saved to' in told, 'Every ticket gets tag "newsletter"' in told], [True, True])
     p.key('Escape', 0, 0.3)
     p.click('Pause', 0.3)
     t.eq('paused', t.text('.hf-badge'), 'Paused')

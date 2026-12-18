@@ -28,8 +28,8 @@ import {
   carrierDialog, missingBlocks, takesFiles, requiredOtherBlocks, fieldWords, BLOCK_TYPES
 } from './publish-carrier.js';
 import { readPageUrl, linkButtons, directLink } from './form-link.js';
-import { formStatus } from './model.js';
-import { updateEntry, comparePage, stepText, boxProblem } from './online-form.js';
+import { formStatus, onSite } from './model.js';
+import { updateEntry, comparePage, stepText, boxProblem, emailLabelPlace } from './online-form.js';
 import { makeLabelFields, inTurn, onlyHere, updatesRunning, dateBoxes } from './label-fields.js';
 import {
   labelFacts, labelChoice, confirmOnlyLabels, confirmBothNames, approvalText, stoppedNotice, nameList, dateWarning
@@ -382,8 +382,9 @@ export function mountPublish(app, params) {
       h('ul', { class: 'hf-points' }, [
         'YouTrack draws this page. The app fills in your title, texts and fields, but it cannot change the look. Radio buttons and single checkboxes are lists there, and help texts open with a question mark.',
         f.labels && f.def.fields.some((field) => field.input === 'date')
-          ? 'People type dates there (' + FormCore.t(f.def.locale, 'dateFormat') + '), and the app checks them: YouTrack\'s own date box can save the day before or after the chosen one.' : '',
-        'YouTrack does not ask you for the email address, because it knows who you are. To see the page as your customers do, open the link in a private window.',
+          ? 'People type dates there (' + FormCore.t(onSite(f.def).locale, 'dateFormat') + '), and the app checks them: YouTrack\'s own date box can save the day before or after the chosen one.' : '',
+        'YouTrack does not ask you for the email address, because it knows who you are' +
+          (f.labels && f.def.fields.some((field) => field.target.kind === 'email' && emailLabelPlace(f.def, field.label) === 'above') ? '; only your label for it is there' : '') + '. To see the page as your customers do, open the link in a private window.',
         similar ? '"Similar Tickets and Articles" finds nothing on this page: it needs YouTrack\'s own Summary box.' : '',
         !f.def.attachments.enabled && takesFiles(f)
           ? 'The page still has a box for attachments, because an earlier version of this form takes files. It goes away when you accept only the latest version (Advanced).' : ''

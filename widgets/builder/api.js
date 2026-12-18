@@ -496,6 +496,16 @@ export function createApi({ host, project, getStore, setStore }) {
       return { useCaptcha: form.useCaptcha === true, publicKey: typeof form.captchaPublicKey === 'string' ? form.captchaPublicKey : '' };
     },
 
+    /** The language of this YouTrack, such as "de", or '' when YouTrack does not say. */
+    async language() {
+      const ask = (path, fields) => youtrack(path, { query: { fields } }).catch(() => null);
+      const settings = await ask('admin/globalSettings/localeSettings', 'locale(language)');
+      if (settings && settings.locale && settings.locale.language) return String(settings.locale.language);
+      // only some admins may read the settings
+      const config = await ask('config', 'l10n(language)');
+      return config && config.l10n && config.l10n.language ? String(config.l10n.language) : '';
+    },
+
     async myEmail() {
       const me = await youtrack('users/me', { query: { fields: 'email' } });
       return me && typeof me.email === 'string' ? me.email.trim() : '';

@@ -350,6 +350,8 @@ function saveForm(ctx) {
 
     if (req.key && !form) return notFound();
     let dropped = [];
+    const foreign = unchanged ? [] : foreignTags(ctx, norm.def, form);
+    if (foreign.length) return { code: 400, body: { error: 'invalid', errors: foreign.map((t) => ({ path: t.path, code: 'tagRef', message: 'You are not allowed to add the tag "' + t.ref.name + '" to tickets. Choose another one.' })) } };
     const problems = norm.errors.concat(projectProblems(ctx.project, norm.def));
     const blocking = unchanged ? [] : problems.filter((p) => p.blocks);
     if (blocking.length) return { code: 400, body: { error: 'invalid', errors: asWarnings(blocking) } };
@@ -518,6 +520,26 @@ function setLabels(ctx) {
 }
 
 /**
+ * The tags of a definition that the admin may not add to tickets and that the form did not have before: [{ path, ref }].
+ * The builder stamps only tags that the admin may use (stampTag), so these codes come from a request or a file made by hand.
+ * `byName`: also those whose code belongs to a tag with another name.
+ */
+function foreignTags(ctx, def, form, byName) {
+  const refs = (d) => d.fields.map((f, i) => ({ path: 'fields.' + i + '.target', ref: f.target && f.target.kind === 'tag' ? f.target.tag : null }))
+    .concat(d.presets.tags.map((ref, i) => ({ path: 'presets.tags.' + i, ref: ref }))).filter((t) => t.ref);
+  const known = form ? refs(form.def).map((t) => t.ref.key + ' ' + t.ref.name) : [];
+  return refs(def).filter((t) => {
+    if (known.indexOf(t.ref.key + ' ' + t.ref.name) >= 0) return false;
+    try {
+      const tag = entities.Tag.findByExtensionProperties({ hfTag: t.ref.key }).first();
+      return !!tag && (!mayApplyTag(ctx.currentUser, tag) || (byName === true && tag.name !== t.ref.name));
+    } catch (e) {
+      return false;
+    }
+  });
+}
+
+/**
  * Whether `user` may add `tag` to tickets: the owner, or a user or group in the tag's "who can tag" setting.
  * The intake rule adds stamped tags without this check, so the builder may only stamp tags the admin could add.
  */
@@ -553,7 +575,6 @@ function stampTag(ctx) {
   const owner = core.cleanText(req.ownerLogin, 100, false);
   if (!name) return send(ctx, 400, { error: 'invalid', message: 'Choose a tag.' });
   let tag = null;
-  let seen = false;
   try {
     entities.Tag.findByName(name).forEach((candidate) => {
       if (tag) return;
@@ -564,16 +585,13 @@ function stampTag(ctx) {
         ownerLogin = '';
       }
       if (owner && ownerLogin !== owner) return;
-      seen = true;
       if (mayApplyTag(ctx.currentUser, candidate)) tag = candidate;
     });
   } catch (e) {
     tag = null;
   }
-  if (!tag && seen) {
-    return send(ctx, 403, { error: 'forbidden', message: 'You are not allowed to add the tag "' + name + '" to tickets, so a form cannot add it either.' });
-  }
-  if (!tag) return send(ctx, 404, { error: 'notFound', message: 'The tag "' + name + '" was not found.' });
+  // one answer for both: nobody should learn the names of tags that are not shared with them
+  if (!tag) return send(ctx, 404, { error: 'notFound', message: 'The tag "' + name + '" was not found, or you are not allowed to add it to tickets. A form cannot add it then either.' });
   let key = '';
   try {
     key = String(tag.extensionProperties.hfTag || '');
@@ -644,10 +662,16 @@ function importForms(ctx) {
     const warnings = [];
     ready.forEach((item) => {
       const form = formOf(store, item.key);
+      // A backup file only names a tag by its code. A code of another tag, or of one that this admin may not use, is dropped.
+      [item.def].concat(item.history.map((h) => h.def)).forEach((def) => {
+        foreignTags(ctx, def, form, true).forEach((t) => {
+          t.ref.key = core.randomId(24);
+          if (def === item.def) warnings.push({ path: item.key + '.' + t.path, code: 'tagRef', message: (item.def.title || item.key) + ': choose the tag "' + t.ref.name + '" again.' });
+        });
+      });
       if (form) {
+        // whether it is paused and its websites are not part of what a file may change
         applyDefinition(form, item.def, store.last[form.key]);
-        form.status = item.status;
-        form.origins = item.origins;
         form.updatedAt = Date.now();
         form.updatedBy = login(ctx);
       } else {

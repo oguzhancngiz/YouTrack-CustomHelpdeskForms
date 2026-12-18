@@ -47,6 +47,8 @@
   const api = {
     '@jetbrains/youtrack-scripting-api/entities': {
       Issue: { onChange: (rule) => rule },
+      // whoever asks for the language of the account tells strangers about it
+      User: { get current() { throw new Error('the rule must not look at the account'); } },
       Tag: { findByExtensionProperties: (q) => ({ first: () => stamps[q.hfTag] || null }) }
     },
     '@jetbrains/youtrack-scripting-api/workflow': { check(ok, message) { if (!ok) throw new Error('REFUSED ' + message); } },
@@ -114,7 +116,7 @@
     const issue = makeIssue(project, opts.spec, opts.defaults);
     issue.channel = { name: 'C', extensionProperties: { hfCarrier: opts.stamp === undefined ? 'carrierstamp12' : opts.stamp } };
     issue.reporter = { email: opts.reporter === undefined ? 'a@b.co' : opts.reporter };
-    issue.description = 'x\n\n' + C.encodeEnvelope({ v: 1, f: 'test', r: opts.sentRev || opts.rev || 1, d: Object.assign({ email: 'a@b.co', s: 'Hi' }, opts.data), t: 9000, h: '' });
+    issue.description = 'x\n\n' + C.encodeEnvelope({ v: 1, f: 'test', r: opts.sentRev || opts.rev || 1, d: Object.assign({ email: 'a@b.co', s: 'Hi' }, opts.data), t: 9000, h: '', l: opts.l });
     let refused = '';
     try { rule.action({ issue }); } catch (e) { refused = e.message; }
     const fields = {};
@@ -349,6 +351,33 @@
     [{}, '**Type:** Order  \n**Number:** A-77']);
   const news = (locale, required) => C.normalizeDefinition({ title: 'T', locale, fields: [EMAIL, SUBJECT, { key: 'k', label: 'Newsletter', input: 'checkbox', required, target: { kind: 'tag', tag: { key: 'tagstamp1234', name: 'VIP' } } }] }).def;
   const tick = (name, locale, required) => { const r = page({ spec: { News: carry('k', 'enum[1]', 'Newsletter', { values: [name] }) }, def: news(locale, required), page: { rev: 1, boxes: ['email', 's', 'k'], more: false, fields: { k: { id: '5-1', name: 'x', stamp: 'labelstampkx' } } }, set: { News: { name } } }); return r.tags ? [r.tags.length, r.text] : r; };
+  // ---- a form without a language of its own
+  const autoDef = C.normalizeDefinition({ title: 'T', locale: 'auto', fields: [EMAIL, SUBJECT, { key: 'n', label: 'Total', input: 'number', target: { kind: 'line' } }, { key: 'c', label: 'News', input: 'checkbox', target: { kind: 'line' } }] }).def;
+  const autoPage = (value, lang) => {
+    const r = page({ spec: { Total: carry('n', 'string', 'Total') }, def: autoDef, page: { rev: 1, boxes: ['email', 's', 'n'], more: false, lang, fields: { n: { id: '5-1', name: 'Total', stamp: 'labelstampnx' } } }, set: { Total: value } });
+    return r.text === undefined ? r : r.text;
+  };
+  eq('auto: messages on the direct link are in the language of YouTrack', [autoPage('x', 'de'), autoPage('x')], ['de', 'en'].map((l) => 'REFUSED Total: ' + C.t(l, 'number')));
+  eq('auto: a number that can be read in two ways is refused', [autoPage('1.500', 'tr'), autoPage('1,500')], ['tr', 'en'].map((l) => 'REFUSED Total: ' + C.t(l, 'number')));
+  eq('auto: the ticket is in the language of YouTrack', [autoPage('12,5'), autoPage('12.5', 'de')], ['**Total:** 12\\.5', '**Total:** 12,5']);
+  const autoSite = (l, data) => { const r = submit({ spec: {}, def: autoDef, l, data }); return r.refused || r.text; };
+  eq('auto: a website says what the person saw', [autoSite('de', { n: 'x' }), autoSite(undefined, { n: 'x' })], ['de', 'en'].map((l) => 'REFUSED ' + C.formatError('invalid', ['n'], C.t(l, 'srvInvalid', { labels: 'Total' }))));
+  eq('auto: a website request', autoSite('de', { n: '12.5', c: true }), '**Total:** 12\\.5  \n**News:** Yes');
+  // ---- requests made by hand (security review)
+  const raw = (json, more) => { const project = makeProject((more && more.spec) || {}); project.extensionProperties.hfStore = JSON.stringify({ rev: 1, forms: { test: Object.assign({ rev: 1, def: define([]), carrier }, more && more.form) } });
+    const issue = makeIssue(project, (more && more.spec) || {}); issue.channel = { name: 'C', extensionProperties: { hfCarrier: 'carrierstamp12' } }; issue.reporter = { email: 'a@b.co' };
+    Object.assign(issue.raw, (more && more.set) || {});
+    if (more && more.poison) Object.defineProperty(issue, 'summary', { get: () => '', set: () => { throw new TypeError('boom'); } });
+    issue.description = 'x\n\n```helpdesk-form\n' + json + '\n```'; const before = console.log; console.log = () => {};
+    try { rule.action({ issue }); return (more && more.read) ? more.read(issue) : 'CREATED'; } catch (e) { return e.message.slice(0, 7); } finally { console.log = before; } };
+  const bomb = '{"toString":1,"valueOf":1}';
+  const sent = (more) => JSON.stringify(Object.assign({ v: 1, f: 'test', r: 1, d: { email: 'a@b.co', s: 'Hi' }, t: 9000, h: '' }, more));
+  eq('by hand: a good envelope is accepted', raw(sent()), 'CREATED');
+  eq('by hand: no value of the envelope stops the rule', ['r', 't', 'l', 'h', 'f', 'bind', 'd'].map((name) => raw(sent().replace('}', '}').replace(/}$/, ',"' + name + '":' + bomb + '}'))), ['REFUSED', 'REFUSED', 'CREATED', 'CREATED', 'REFUSED', 'CREATED', 'REFUSED']);
+  eq('by hand: values that are objects or deep lists', [bomb, '[['.repeat(2000) + ']]'.repeat(2000), 'null', '{"__proto__":1}'].map((v) => raw('{"v":1,"f":"test","r":1,"t":9000,"d":{"email":"a@b.co","s":' + v + '}}')), ['REFUSED', 'REFUSED', 'REFUSED', 'REFUSED']);
+  eq('a script error refuses the request', raw(sent(), { poison: true }), 'REFUSED');
+  eq('by hand: text fields that the form does not have are escaped', raw(sent(), { spec: { Notes: { type: 'text' }, Plain: { type: 'text' }, Short: { type: 'string' } }, set: { Notes: '![x](https://evil.example/a.png) @admin', Plain: 'Steps: *one*', Short: '![x](y)' }, read: (issue) => [issue.raw.Notes, issue.raw.Plain, issue.raw.Short] }),
+    ['\\!'.slice(1) + '\\[x\\](https://evil.example/a.png) @\u200badmin', 'Steps: *one*', '![x](y)']);
   eq('labels: a "No" in the other language is no tick', [tick('Hayır', 'en'), tick('No', 'tr'), tick('Yes', 'tr'), tick('Nein', 'de'), tick('Ja', 'de'), tick('Nein', 'en')], [[0, ''], [0, ''], [1, ''], [0, ''], [1, ''], [0, '']]);
   eq('labels: an unknown word in an optional checkbox is kept as text', tick('Maybe', 'en'), [0, '**Newsletter:** Maybe']);
   const dayDef = define([{ key: 'd', label: 'Day', input: 'date', target: { kind: 'line' } }]);
@@ -463,6 +492,21 @@
     save(p9, define([MESSAGE]), { key });
     const rev = () => JSON.parse(p9.extensionProperties.hfStore).rev;
     call(p9, 'form/delete', { rev: rev(), key });
+    // a file made by hand (security review)
+    const pA = makeProject({});
+    stamps.boardstamp12 = { name: 'board-only' };
+    stamps.ownstamp1234 = { name: 'mine', owner: { login: 'admin' } };
+    const tagged = (key, name) => define([], { tags: [{ key, name }] });
+    const answer = call(pA, 'form/save', { rev: 0, def: tagged('boardstamp12', 'board-only') });
+    eq('a tag that the admin may not use cannot be saved', [answer.status, answer.json.errors[0].path], [400, 'presets.tags.0']);
+    const mine = call(pA, 'form/save', { rev: 0, def: tagged('ownstamp1234', 'mine') }).json;
+    eq('a tag of the admin can', Object.keys(mine.store.forms).length, 1);
+    const k = mine.key;
+    const paused = call(pA, 'form/status', { rev: mine.store.rev, key: k, status: 'paused' }).json;
+    const taken = call(pA, 'import', { rev: paused.store.rev, forms: { [k]: { def: tagged('boardstamp12', 'newsletter'), rev: 9, status: 'live', origins: ['evil.example'] }, other: { def: tagged('ownstamp1234', 'not mine'), rev: 1 } } }).json;
+    eq('an import does not turn a form on or add websites', [taken.store.forms[k].status, taken.store.forms[k].origins], ['paused', []]);
+    eq('an import cannot use the code of another tag', [taken.store.forms[k], taken.store.forms.other].map((f) => [f.def.presets.tags[0].name, ['boardstamp12', 'ownstamp1234'].indexOf(f.def.presets.tags[0].key)]), [['newsletter', -1], ['not mine', -1]]);
+    eq('and says so', taken.warnings.filter((w) => w.code === 'tagRef').length, 2);
     const back = call(p9, 'import', { rev: rev(), keepHistory: true, forms: { [key]: { def: define([]), rev: 1 } } }).json.store.forms[key].rev;
     const next = save(p9, define([Object.assign({}, MESSAGE, { label: 'Other' })]), { key }).json.store;
     call(p9, 'form/delete', { rev: rev(), key });

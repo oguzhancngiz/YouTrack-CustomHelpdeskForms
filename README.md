@@ -14,6 +14,7 @@ An online form in YouTrack shows YouTrack's names: "Summary", "Description" and 
 - **A direct link.** Each form has a page on your YouTrack address. The link stays the same when you change the form. You choose whether the page shows only your labels, or your labels above YouTrack's names.
 - **Your own website.** Copy the code into one of your pages, or download a complete web page. The code contains the whole form and needs no files from other servers.
 - **Values every ticket gets.** Fixed values for project fields, and tags. Customers do not see them.
+- **Languages.** The texts that a form adds itself, such as error messages, have the language of YouTrack on the link and of the browser on your website. Or choose English, German or Turkish for a form.
 - **An editor with a preview.** Drag fields to move them, undo a removal, see every change at once. Problems are listed with the buttons that solve them.
 - **Protection against spam.** A hidden field and a minimum time on your website, and CAPTCHA (Google reCAPTCHA, through YouTrack) for the link and the website.
 - **Pause, backup, earlier versions.** Website code of the last 30 versions keeps working until you accept only the latest one.

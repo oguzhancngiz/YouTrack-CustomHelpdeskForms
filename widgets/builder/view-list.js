@@ -21,7 +21,7 @@ import {
   viewHeading, keepFocus, keepInView, holdQuestions, put
 } from './ui.js';
 import { linkButtons, directLink } from './form-link.js';
-import { projectErrors, formStatus, onWebsite } from './model.js';
+import { projectErrors, formStatus, onWebsite, savedText } from './model.js';
 import { linkTrouble, updateEntry } from './online-form.js';
 import { onlyHere, updatesRunning } from './label-fields.js';
 import { nameList } from './label-dialog.js';
@@ -416,6 +416,18 @@ export function mountList(app) {
     return item.errors.length || item.exists ? [] : item.history;
   }
 
+  /** What a replaced form does differently with its answers. Nobody sees that on the form, and websites use it at once. */
+  function destinationChanges(now, next) {
+    const values = (def) => def.presets.fields.map((f) => f.target.name + ': ' + [].concat(f.value).join(', '))
+      .concat(def.presets.tags.map((t) => 'tag "' + t.name + '"'));
+    const had = values(now);
+    return next.fields.map((field) => {
+      const old = now.fields.find((f) => f.key === field.key);
+      return old && savedText(old.target) !== savedText(field.target)
+        ? '"' + field.label + '": ' + savedText(field.target) + ' (until now: ' + savedText(old.target) + ')' : '';
+    }).concat(values(next).filter((text) => had.indexOf(text) < 0).map((text) => 'Every ticket gets ' + text)).filter(Boolean);
+  }
+
   /** One form of the backup. `keepOlder`: the admin chose to keep older versions. */
   function importRow(item, keepOlder) {
     const now = item.exists ? app.store.forms[item.key] : null;
@@ -424,10 +436,14 @@ export function mountList(app) {
     if (item.errors.length) state = 'Cannot be imported: ' + item.errors[0].message;
     else if (now) state = 'Replaces "' + now.def.title + '" in this project.' + (now.carrier.bound ? ' Its link stays the same.' : '');
     if (older && keepOlder) state += ' Also accepts requests from ' + versionCount(older) + ' of its code.';
+    const changes = now && !item.errors.length ? destinationChanges(now.def, item.def) : [];
     return h('li', { class: item.errors.length ? 'hf-import-bad' : '' },
       h('strong', { text: item.def.title || item.key }),
       h('br'),
-      h('span', { class: 'hf-small', text: state }));
+      h('span', { class: 'hf-small', text: state }),
+      changes.length ? h('div', { class: 'hf-small hf-import-changes' },
+        h('span', { text: 'It changes where answers go and what every ticket gets:' }),
+        h('ul', null, changes.map((text) => h('li', { text })))) : null);
   }
 
   async function importFile(file) {

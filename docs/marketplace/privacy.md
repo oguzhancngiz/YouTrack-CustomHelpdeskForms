@@ -1,6 +1,6 @@
 # Custom Helpdesk Forms privacy statement
 
-Version 1.0. Last updated: December 18, 2026.
+Version 1.0. Last updated: December 19, 2026.
 
 ## Summary
 
@@ -29,6 +29,7 @@ The app processes these kinds of personal data:
 - The answers that people give in your forms, including their email address. You decide what a form asks for.
 - Files that people attach.
 - The logins of project admins who change forms.
+- On your website, the language of the browser, for a form that follows it. The app uses it to answer in that language and does not store it.
 - The email address of the project admin who creates a link: the setup sends one ticket with it to connect the online form.
 
 YouTrack creates a reporter account for the email address of everyone who sends a form. It does this for every online form, and also when the app then refuses the request, for example because a required answer is missing.

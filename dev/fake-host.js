@@ -348,11 +348,11 @@
           }).map((x) => ({ rev: x.rev, def: Core.normalizeDefinition(x.def).def })) : [];
           form = { key, status: 'live', rev, def, history, carrier: emptyCarrier(), origins: [], updatedAt: 0, updatedBy: '' };
           store.forms[key] = form;
+          form.status = forms[key].status === 'paused' ? 'paused' : 'live';
+          form.origins = cleanOrigins(forms[key].origins);
         } else {
-          saveDef(form, def);
+          saveDef(form, def); // a form that is there keeps its status and its websites, like in backend.js
         }
-        form.status = forms[key].status === 'paused' ? 'paused' : 'live';
-        form.origins = cleanOrigins(forms[key].origins);
         form.updatedAt = Date.now();
         form.updatedBy = 'admin';
       });
@@ -481,6 +481,7 @@
       GROUPS.push(made);
       return clone(made);
     }
+    if (method === 'GET' && path === 'admin/globalSettings/localeSettings') return { locale: { language: 'en' } };
     if (method === 'GET' && path === 'users/me') return { email: flags.adminEmail };
     if (path === FEEDBACK_PATH) {
       if (method === 'GET') return feedbackForms.map(publicFeedbackForm);
@@ -635,7 +636,7 @@
     }
   };
 
-  window.YTApp = { entity: { id: PROJECT.id, key: PROJECT.key, name: PROJECT.name }, register: async () => host };
+  window.YTApp = { locale: 'en', entity: { id: PROJECT.id, key: PROJECT.key, name: PROJECT.name }, register: async () => host };
 
   // ---------------------------------------------------------------- dev toolbar
 

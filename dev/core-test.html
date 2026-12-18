@@ -123,7 +123,7 @@ async function run(M, P) {
   // envelope
   const env = C.encodeEnvelope({ v: 1, f: 'contact', r: 2, d: { a: 'x```y' }, t: 5000, h: '' });
   const parsed = C.parseEnvelope('Readable text\n\n' + env);
-  eq('envelope round trip', parsed, { found: true, payload: { v: 1, f: 'contact', r: 2, d: { a: 'x```y' }, t: 5000, h: '', bind: '' } });
+  eq('envelope round trip', parsed, { found: true, payload: { v: 1, f: 'contact', r: 2, d: { a: 'x```y' }, t: 5000, h: '', l: '', bind: '' } });
   eq('no envelope', C.parseEnvelope('plain'), { found: false });
   eq('broken envelope', C.parseEnvelope('```helpdesk-form\n{bad}\n```'), { found: true, error: true });
   eq('wrong version', C.parseEnvelope('```helpdesk-form\n{"v":2,"f":"x1"}\n```'), { found: true, error: true });
@@ -463,7 +463,7 @@ async function run(M, P) {
   app.store.forms.f.carrier.page = null;
   eq('two updates at once run one after the other', [await Promise.all([P.updateEntry(app, 'f'), P.updateEntry(app, 'f')]), calls.splice(0)], [[true, false], ['carrier/page']]);
   const names = () => online.blocks.slice().sort((a, b) => a.ordinal - b.ordinal).map((b) => (b.text ? 'TEXT ' + b.text : b.fieldId ? site.find((x) => x.id === b.fieldId).title : b.type.replace('FeedbackBlock', '')) + (b.description ? ' (' + b.description + ')' : ''));
-  eq('label fields: the page has the labels only', names(), ['Email (E-posta adresiniz)', 'Ad Soyad*', 'KVKK: okudum*', 'Tutar', 'Öncelik', 'City (Where you live)', 'SimilarEntities']);
+  eq('label fields: the page has the labels only', names(), ['TEXT E-posta adresiniz', 'Email', 'Ad Soyad*', 'KVKK: okudum*', 'Tutar', 'Öncelik', 'City (Where you live)', 'SimilarEntities']);
   eq('label fields: text of the empty boxes', site.slice(-4).map((x) => [x.empty, x.hidden, x.isPublic]), [['\u2800', '4-5', false], ['Seçin…', '4-5', false], ['Örnek: 12,5', '4-5', false], ['Seçin…', '4-5', false]]);
   eq('label fields: nothing left to do', [current(), await P.updateEntry(app, 'f'), calls.splice(0)], [true, false, []]);
   eq('label fields: the record for the rule', Object.entries(app.store.forms.f.carrier.page.fields).map(([k, x]) => k + '=' + x.name + ':' + C.STAMP_RE.test(x.stamp)), ['s=' + label('Ad Soyad') + ':true', 'k=' + label('KVKK okudum') + ':true', 'n=' + label('Tutar', 2) + ':true', 'o=' + label('Öncelik', 2) + ':true']);
@@ -541,6 +541,37 @@ async function run(M, P) {
     const def = C.normalizeDefinition({ title: 'T', fields: [{ key: 'e', label, input: 'email', required: true, target: { kind: 'email' } }, small.fields[1]] }).def;
     return P.pageContent({ def, labels: true, history: [], carrier: {}, rev: 1 }, { blocks: [] }, site).blocks[0].description;
   }), ['', 'E-posta adresiniz', 'E-POSTA', 'Mail adresi', 'Work email', 'Ihre E-Mail-Adresse', '', '']);
+
+  // ---- security review
+  eq('mentions are broken up after every sign', ['@admin', '.@admin', '_@admin', '%@admin', '+@admin', '-@admin', 'a.@admin', '@@admin', '(@şükrü', 'x@admin', 'jane@example.com', 'a @ b'].map((x) => C.escapeMarkdown(x).replace(/\u200b/g, '|').replace(/\\/g, '')),
+    ['@|admin', '.@|admin', '_@|admin', '%@|admin', '+@|admin', '-@|admin', 'a.@|admin', '@@|admin', '(@|şükrü', 'x@admin', 'jane@example.com', 'a @ b']);
+  eq('a web address without the signs around it', ['(https://x.com/a_(b)).', 'https://x.com/a_b]!', 'https://x.com/a_b))', 'https://x.com/((a_b))'].map((x) => C.escapeMultiline(x)), ['(<https://x.com/a_(b)>).', '<https://x.com/a_b>\\]!', '<https://x.com/a_b>))', '<https://x.com/((a_b))>']);
+  const t0 = performance.now();
+  C.escapeMultiline('https://a' + ')'.repeat(200000)); C.escapeMultiline('https://a' + '('.repeat(100000) + ')'.repeat(200000)); C.escapeMultiline('@'.repeat(200000)); C.escapeMultiline('https://a_'.repeat(20000));
+  eq('long texts are escaped quickly', performance.now() - t0 < 700, true);
+  eq('objects are no numbers and no languages', [C.parseEnvelope('```helpdesk-form\n{"v":1,"f":"contact","r":{"valueOf":1,"toString":1},"t":[5],"l":{"toString":1}}\n```').payload, C.languageOf({ toString: 1 })], [{ v: 1, f: 'contact', r: 0, d: {}, t: 0, h: '', l: '', bind: '' }, '']);
+
+  // ---- a form without a language of its own
+  const M2 = await import('../widgets/builder/model.js');
+  const emailBlocks = (locale, label, siteTag) => {
+    M2.setSiteLanguage(siteTag);
+    const def = C.normalizeDefinition({ title: 'T', locale, fields: [{ key: 'e', label, input: 'email', required: true, target: { kind: 'email' } }, small.fields[1]] }).def;
+    const blocks = P.pageContent({ def, labels: true, history: [], carrier: {}, rev: 1 }, { blocks: [] }, site).blocks;
+    const at = blocks.findIndex((b) => b.type === 'EmailFeedbackBlock');
+    return (at ? 'above: ' + blocks[0].text : '') + (blocks[at].description ? 'help: ' + blocks[at].description : '');
+  };
+  eq('email label: a form in the language of YouTrack', [emailBlocks('en', 'Your email address', 'en'), emailBlocks('en', 'Work email', 'en'), emailBlocks('de', 'Ihre E-Mail-Adresse', 'de_DE')], ['', 'help: Work email', '']);
+  eq('email label: a form in another language', [emailBlocks('de', 'Ihre E-Mail-Adresse', 'en'), emailBlocks('tr', 'E-posta adresiniz', 'en'), emailBlocks('en', 'Your email address', 'fr'), emailBlocks('de', 'E-Mail', 'en'), emailBlocks('tr', 'Şirket e-postası', 'en')],
+    ['above: Ihre E-Mail-Adresse', 'above: E-posta adresiniz', 'above: Your email address', '', 'above: Şirket e-postası']);
+  eq('email label: a form in the language of the viewer', [emailBlocks('auto', 'E-posta adresiniz', 'en'), emailBlocks('auto', 'Ihre E-Mail-Adresse', 'tr'), emailBlocks('auto', 'Work email', 'en'), emailBlocks('auto', '电子邮件', 'en')], ['', '', 'help: Work email', 'help: 电子邮件']);
+  const auto = (siteTag) => { M2.setSiteLanguage(siteTag); const def = C.normalizeDefinition({ title: 'T', locale: 'auto', fields: small.fields }).def; const c = P.pageContent({ def, labels: true, history: [], carrier: {}, rev: 1 }, { blocks: [] }, site); return [def.locale, c.page.lang, c.confirmationText]; };
+  eq('auto: the page has the language of YouTrack and the record knows it', [auto('de'), auto('fr')], [['auto', 'de', C.t('de', 'success')], ['auto', 'en', C.t('en', 'success')]]);
+  M2.setSiteLanguage('en');
+  eq('auto: kept in the store, in pages and in the public form', [C.normalizePage({ rev: 1, boxes: [], lang: 'de' }).lang, C.normalizePage({ rev: 1, boxes: [], lang: 'xx' }).lang, C.publicDefinition(C.normalizeDefinition({ title: 'T', locale: 'auto', fields: small.fields }).def).locale], ['de', undefined, 'auto']);
+  eq('auto: numbers with one meaning only', ['1500', '12.5', '12,5', '1.500', '1,500', '1.500,25', '1,500.25', '0,125', '0.500', '-3', 'x'].map((x) => C.parseNumber(x, 'auto')), ['1500', '12.5', '12.5', null, null, '1500.25', '1500.25', '0.125', '0.500', '-3', null]);
+  eq('auto: dates with one meaning only', ['2026-12-24', '5.6.2026', '5/6/2026', '24/12/2026', '12/24/2026'].map((x) => typed(x, 'auto')), ['2026-12-24', '2026-06-05', 'date', '2026-12-24', '2026-12-24']);
+  eq('auto: tags of languages', ['de-DE', 'tr_TR', 'EN', 'fr', '', undefined].map(C.languageOf), ['de', 'tr', 'en', '', '', '']);
+  eq('auto: the envelope says what the person saw', ['de', 'xx'].map((l) => C.parseEnvelope(C.encodeEnvelope({ v: 1, f: 'contact', r: 1, d: {}, t: 1, l })).payload.l), ['de', '']);
 
   out.unshift(failed ? failed + ' FAILED' : 'ALL PASSED (' + out.length + ')');
   document.getElementById('out').textContent = out.join('\n');

@@ -72,8 +72,27 @@ function findFormByStamp(store, stamp) {
   return null;
 }
 
+/**
+ * The language of messages for the person who sends the form: that of the form, or the one that the page showed. It is never
+ * the one of the YouTrack profile: YouTrack takes the account from the email address, which anybody can type, so the answer
+ * would tell strangers who has an account and in which language.
+ */
+function languageFor(form, def, shown) {
+  if (def.locale !== core.AUTO) return def.locale;
+  return shown || ticketLanguage(form);
+}
+
+/** The language of what the app writes into tickets of such a form: that of YouTrack, which its page record knows. */
+function ticketLanguage(form) {
+  return (form.carrier.page && form.carrier.page.lang) || 'en';
+}
+
+// Whether this run of the rule has refused the ticket, so that `guarded` can tell a refusal from a script error.
+let refusing = false;
+
 /** Refuses the ticket. YouTrack returns the text to the submitter (400) and creates nothing. */
 function reject(locale, code, keys, messageId, params) {
+  refusing = true;
   console.log('custom-helpdesk-forms: refused a submission (' + code + ')');
   workflow.check(false, core.formatError(code, keys, core.t(locale, messageId, params)));
 }
@@ -269,34 +288,37 @@ function intake(ctx) {
     // an old carrier of a form that now uses another one: answer in the language of the form the page names
     const named = envelope.found && !envelope.error && typeof envelope.payload.f === 'string' &&
       Object.prototype.hasOwnProperty.call(store.forms, envelope.payload.f) ? store.forms[envelope.payload.f] : null;
-    return reject(named ? named.def.locale : 'en', 'unknown', [], 'srvUnknown');
+    return reject(named ? languageFor(named, named.def, envelope.payload.l) : 'en', 'unknown', [], 'srvUnknown');
   }
-  const locale = form.def.locale;
   if (!envelope.found) return intakePage(issue, form, answers);
+  const shown = envelope.error ? '' : envelope.payload.l;
+  const locale = languageFor(form, form.def, shown);
   if (envelope.error || envelope.payload.f !== form.key) return reject(locale, 'bad', [], 'srvBad');
   if (form.status === 'paused') return reject(locale, 'paused', [], 'srvPaused');
   const payload = envelope.payload;
-  const def = core.definitionForRevision(form, payload.r);
-  if (!def) return reject(locale, 'old', [], 'srvOld');
+  const published = core.definitionForRevision(form, payload.r);
+  if (!published) return reject(locale, 'old', [], 'srvOld');
+  const def = core.inLanguage(published, ticketLanguage(form));
+  const told = languageFor(form, published, shown);
   // pages with the code of the form never fill label fields: this was added by hand
-  if (givenAnswers(answers).length) return reject(def.locale, 'bad', [], 'srvBad');
-  if (payload.h) return reject(def.locale, 'spam', [], 'srvSpam');
-  if (payload.t < core.LIMITS.minFillMs) return reject(def.locale, 'tooFast', [], 'srvTooFast');
+  if (givenAnswers(answers).length) return reject(told, 'bad', [], 'srvBad');
+  if (payload.h) return reject(told, 'spam', [], 'srvSpam');
+  if (payload.t < core.LIMITS.minFillMs) return reject(told, 'tooFast', [], 'srvTooFast');
 
   // validateSubmission only reads plain JSON, but a request made by hand must still end in our answer, never in
   // a script error. The page sends values it already checked, in canonical form ("2.75", not "2,75"), so they are
   // not read with the form's locale rules again.
   const result = attempt(() => core.validateSubmission(def, payload.d, { strictKeys: true, canonical: true }), null);
-  if (!result) return reject(def.locale, 'bad', [], 'srvBad');
+  if (!result) return reject(told, 'bad', [], 'srvBad');
   const errors = result.errors;
   if (errors.length) {
     // The form page never sends keys the definition does not have, so such a request was made by hand. The
     // answer does not repeat what was sent.
-    if (errors.some((e) => e.code === 'unknown' || e.code === 'bad')) return reject(def.locale, 'bad', [], 'srvBad');
+    if (errors.some((e) => e.code === 'unknown' || e.code === 'bad')) return reject(told, 'bad', [], 'srvBad');
     const missing = errors.filter((e) => REQUIRED_CODES.indexOf(e.code) >= 0).map((e) => e.key);
-    if (missing.length) return reject(def.locale, 'required', missing, 'srvRequired', { labels: labelsOf(def, missing) });
+    if (missing.length) return reject(told, 'required', missing, 'srvRequired', { labels: labelsOf(def, missing) });
     const wrong = errors.map((e) => e.key);
-    return reject(def.locale, 'invalid', wrong, 'srvInvalid', { labels: labelsOf(def, wrong) });
+    return reject(told, 'invalid', wrong, 'srvInvalid', { labels: labelsOf(def, wrong) });
   }
   const values = result.values;
 
@@ -316,6 +338,44 @@ function intake(ctx) {
 /** "Label: value" as it stands in the description. */
 function valueLine(def, field, value) {
   return '**' + core.escapeMarkdown(field.label) + ':** ' + core.markdownValue(def, field, value);
+}
+
+// What YouTrack's Markdown makes of a text: links, images, HTML, mentions.
+const ACTIVE_RE = /[<@]|\]\(|\]\[|\]:|!\[|:\/\/|www\.|&#?\w+;/i;
+
+/**
+ * YouTrack stores every custom field that a request names, also one made by hand with fields that the form does not have.
+ * "text" fields are shown as Markdown, so an address of an image or a disguised link in them would reach the agents. Such
+ * a text is escaped, unless this rule wrote it. Fields without a place in the form keep their values: other workflow rules
+ * may have set them.
+ */
+function calmTexts(issue, writes) {
+  const ours = writes.filter((w) => w.result.done).map((w) => w.target.name.toLowerCase());
+  attempt(() => {
+    issue.project.fields.forEach((projectField) => {
+      if (attempt(() => String(projectField.typeName), '') !== 'text' || labelStamp(projectField)) return;
+      if (ours.indexOf(projectField.name.toLowerCase()) >= 0) return;
+      attempt(() => {
+        const text = issue.fields[projectField.name];
+        if (text && ACTIVE_RE.test(String(text))) issue.fields[projectField.name] = core.escapeMultiline(core.cleanText(text, core.LIMITS.textMax, true));
+        return true;
+      }, false);
+    });
+    return true;
+  }, false);
+}
+
+/** Empties a field that should have a fixed value but could not get it, when somebody chose another value for it. */
+function clearSent(issue, name) {
+  const projectField = findField(issue, name);
+  if (!projectField) return;
+  attempt(() => {
+    const type = String(projectField.typeName);
+    if (core.BUNDLE_TYPES.indexOf(type) >= 0 && !isChosen(projectField, labelValue(issue, projectField))) return false;
+    if (MULTI_BUNDLE.indexOf(type) >= 0) issue.fields[name].clear();
+    else if (issue.fields[name] !== null && issue.fields[name] !== undefined) issue.fields[name] = null;
+    return true;
+  }, false);
 }
 
 /**
@@ -353,11 +413,14 @@ function fill(issue, form, def, rev, values, own) {
     } else if (!w.result.done || w.result.lost) {
       // not in the description, which the customer can read: fixed values are not shown to customers
       console.log('custom-helpdesk-forms: could not set a fixed value of form ' + form.key);
+      if (!w.result.done) clearSent(issue, w.target.name);
     }
   });
   form.def.presets.tags.forEach((ref) => {
     if (!addTag(issue, ref)) console.log('custom-helpdesk-forms: a fixed tag of form ' + form.key + ' was not found');
   });
+
+  calmTexts(issue, writes);
 
   const summary = core.composeSummary(def, values);
   if (summary) issue.summary = summary;
@@ -372,6 +435,7 @@ function fill(issue, form, def, rev, values, own) {
 
 /** Refuses a request from YouTrack's page, which shows the text as it is (no tag for our own pages). */
 function refuse(form, code, text) {
+  refusing = true;
   console.log('custom-helpdesk-forms: refused a request from the online form of ' + form.key + ' (' + code + ')');
   workflow.check(false, text);
 }
@@ -584,8 +648,9 @@ function listChanged(projectField, field) {
   });
 }
 
-/** The problems of a request, in the words of the form: what is missing first, then up to three wrong values. */
-function problemText(def, missing, wrong) {
+/** The problems of a request in `lang`, with the labels of the form: what is missing first, then up to three wrong values. */
+function problemText(fields, lang, missing, wrong) {
+  const def = Object.assign({}, fields, { locale: lang });
   const parts = [];
   if (missing.length) parts.push(core.t(def.locale, 'srvRequired', { labels: missing.map((f) => f.label).join(', ') }));
   wrong.slice(0, 3).forEach((e) => {
@@ -604,9 +669,11 @@ function problemText(def, missing, wrong) {
  */
 function intakePage(issue, form, answers, retry) {
   const page = retry ? retry.page : usedPage(issue, form, answers);
-  const def = page ? core.definitionForRevision(form, page.rev) : null;
-  if (!def) return refuse(form, 'noPage', core.t(form.def.locale, 'unavailable'));
-  if (form.status === 'paused') return refuse(form, 'paused', core.t(def.locale, 'srvPaused'));
+  const published = page ? core.definitionForRevision(form, page.rev) : null;
+  if (!published) return refuse(form, 'noPage', core.t(languageFor(form, form.def), 'unavailable'));
+  const def = core.inLanguage(published, ticketLanguage(form));
+  const told = languageFor(form, published);
+  if (form.status === 'paused') return refuse(form, 'paused', core.t(told, 'srvPaused'));
 
   const typed = core.cleanText(issue.description, core.LIMITS.textMax, true);
   const data = {};
@@ -655,7 +722,8 @@ function intakePage(issue, form, answers, retry) {
 
   const place = (key) => def.fields.findIndex((field) => field.key === key);
   const shown = Object.assign({}, def, { fields: labeled.concat(boxes).sort((x, y) => place(x.key) - place(y.key)) });
-  const check = (fields, canonical) => core.validateSubmission(Object.assign({}, def, { fields: fields }), data, { canonical: canonical });
+  // read as `published` says, not in the language of the ticket: nobody knows which one the person writes (see AUTO)
+  const check = (fields, canonical) => core.validateSubmission(Object.assign({}, published, { fields: fields }), data, { canonical: canonical });
   // Answers in label fields are read as people type them ("2,5" in Turkish and German); values of other fields are in their stored form.
   const fromLabels = check(labeled, false);
   const fromBoxes = check(boxes, true);
@@ -675,7 +743,7 @@ function intakePage(issue, form, answers, retry) {
   };
   const wrong = errors.filter((e) => !isMissing(e) && unknown.indexOf(e) < 0 && (e.code !== 'option' || !isDefault(core.fieldByKey(shown, e.key))));
   if (missing.length || wrong.length) {
-    const problem = retry ? retry.problem : [missing.length ? 'required' : 'invalid', problemText(shown, missing, wrong)];
+    const problem = retry ? retry.problem : [missing.length ? 'required' : 'invalid', problemText(shown, told, missing, wrong)];
     // an update is under way, or its last step got lost: YouTrack may show the later page already
     const { other } = form.carrier;
     if (!retry && other && isLater(form, other, page)) {
@@ -690,7 +758,7 @@ function intakePage(issue, form, answers, retry) {
       const place = old ? boxPlace(issue, other, old) : '';
       return !old || (place !== boxPlace(issue, page, f) && (!place || isFilled(issue, answers, place)));
     });
-    return refuse(form, problem[0], problem[1] + (isNew ? ' ' + core.t(def.locale, 'srvReload') : ''));
+    return refuse(form, problem[0], problem[1] + (isNew ? ' ' + core.t(told, 'srvReload') : ''));
   }
   // a custom field gets those of several choices that the form offers, the others go to the description
   const unknownLines = unknown.map((e) => {
@@ -711,6 +779,21 @@ function intakePage(issue, form, answers, retry) {
   if (!String(issue.summary || '').trim()) issue.summary = core.cleanText(def.title, core.LIMITS.summary, false);
 }
 
+/**
+ * YouTrack creates the ticket as it was sent when a rule ends with a script error (verified). For a connected online form that
+ * would be a way around every check, so an error refuses the ticket, too, and the person is told that something went wrong.
+ */
+function guarded(ctx) {
+  refusing = false;
+  try {
+    intake(ctx);
+  } catch (e) {
+    if (refusing || !stampOf(channelOf(ctx.issue))) throw e;
+    console.log('custom-helpdesk-forms: a script error, the request was refused: ' + attempt(() => String(e), ''));
+    workflow.check(false, Object.keys(core.MESSAGES).map((loc) => core.t(loc, 'server')).join(' / '));
+  }
+}
+
 exports.rule = entities.Issue.onChange({
   title: 'Custom Helpdesk Forms: check and fill in tickets from custom forms',
   guard: (ctx) => {
@@ -721,6 +804,6 @@ exports.rule = entities.Issue.onChange({
     if (stampOf(channel)) return true;
     return String(issue.description || '').indexOf('```' + core.FENCE + '\n') >= 0 || hasAnswers(issue);
   },
-  action: intake,
+  action: guarded,
   requirements: {}
 });

@@ -16,13 +16,13 @@ For each published form, an online form with the same title, which you also see 
 The app changes your project with your access rights, and YouTrack asks before an app does that. The question appears at the top of the page. **Approve and don't ask again** answers it once for each kind of change. An administrator can approve the requests for everyone in **Administration > Apps > Custom Helpdesk Forms > Access**.
 
 **Can I change the name "Email address"?**
-Not on the direct link. This box belongs to YouTrack, which needs the address to create the ticket and writes the name itself. The same goes for the **Send** button. Both are in the language of your YouTrack, not in the language of the form: a form in Turkish shows "Email address" when YouTrack is in English. If your label says something else, it is shown behind the question mark next to the name. On your own website the form shows your label and your button.
+Not on the direct link. This box belongs to YouTrack, which needs the address to create the ticket and writes the name itself. The same goes for the **Send** button. YouTrack writes both in the language of the person's YouTrack profile, or in its own language when nobody is signed in, whatever language you choose for the form. If the form has another language than your YouTrack, your label stands above the box. If your label says something else, for example "Work email", it is behind the question mark next to the name. On your own website the form shows your label and your button.
 
 **Can the direct link look exactly like the preview?**
 It has your title, texts, labels, choices and order of fields, but YouTrack draws the page. Radio buttons and single checkboxes are lists there, dates are typed, help texts open with a question mark, and the button has YouTrack's text. The form on your own website looks like the preview.
 
 **Why do people type dates on the direct link?**
-YouTrack's own date box can save the day before or after the chosen one: it depends on the time of day and the time zone of the person. So a link with only your labels asks for dates in a text box, for example 2026-12-24 (24.12.2026 in Turkish forms), and the app checks what people type. The form on your own website has a calendar. If your link also shows YouTrack's names, it uses YouTrack's date box.
+YouTrack's own date box can save the day before or after the chosen one: it depends on the time of day and the time zone of the person. So a link with only your labels asks for dates in a text box, for example 2026-12-24 (24.12.2026 in German and Turkish forms), and the app checks what people type. The form on your own website has a calendar. If your link also shows YouTrack's names, it uses YouTrack's date box.
 
 **Why am I not asked for my email address on the direct link?**
 Because you are signed in, and YouTrack knows who you are. Open the link in a private window to see it as your customers do.
@@ -49,7 +49,7 @@ The direct link shows the new version right away. The code on your website shows
 On your website, the form has a hidden field that only programs fill in, and requests that arrive within the first seconds are refused. For both the link and your website you can turn on CAPTCHA. YouTrack needs Google reCAPTCHA keys for that.
 
 **Which languages are supported?**
-You write your own texts in any language. The texts that a form adds itself, such as error messages, are in English, Turkish or German. The builder is in English. On the direct link, YouTrack's own texts follow the language of your YouTrack.
+You write your own texts in any language. The texts that a form adds itself, such as error messages, are in English, German or Turkish. With **YouTrack language of the viewer**, the first choice under **Language**, they adapt by themselves. On your website they have the language of the browser. On the direct link, YouTrack's own texts follow the YouTrack profile of the person, and the app's texts have the language of your YouTrack, which is also what people without an account see. When there are no texts in a language, the form uses English. The builder is in English.
 
 **Can I copy a form to another project or another YouTrack?**
 Yes, with **Export backup** and **Import backup**. The imported form gets its own link when you publish it. Answers that were saved to project fields go to the fields with the same names; the editor says so when one is missing.

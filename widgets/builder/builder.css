@@ -795,6 +795,11 @@ a.hf-btn:hover {
   margin-bottom: 6px;
 }
 
+.hf-import-changes ul {
+  margin: 2px 0 0;
+  padding-left: 18px;
+}
+
 .hf-import-bad {
   color: var(--ring-error-color);
 }

@@ -56,11 +56,13 @@ function hfRunForm(Core, config, mount) {
     throw new Error('hfRunForm: Core, config.def and mount are required.');
   }
 
-  var def = config.def;
-  var loc = Core.locale(def.locale);
+  // a form without a language of its own speaks the one of the browser; `language` is for the preview
+  var loc = config.def.locale === Core.AUTO ? config.language || browserLanguage() : Core.locale(config.def.locale);
+  var def = Core.inLanguage(config.def, loc);
   var preview = config.preview === true;
   var root = mount.shadowRoot || mount.attachShadow({ mode: 'open' });
-  var draftKey = 'hf-draft:' + config.form + ':' + config.rev;
+  // the online form is part of the name: two projects can have forms with the same key on one website
+  var draftKey = 'hf-draft:' + (config.carrier || '') + ':' + config.form + ':' + config.rev;
   var listeners = [];
   var ctls = [];
   var byRef = Object.create(null);
@@ -76,6 +78,17 @@ function hfRunForm(Core, config, mount) {
   var startedAt = Date.now();
 
   // ------------------------------------------------------------------ small helpers
+
+  /** Controls are properties of their form, so a field with the key "hidden" or "reset" would replace the form's own. */
+  function controlName(field) {
+    return 'f-' + field.key;
+  }
+
+  function browserLanguage() {
+    var tags = typeof navigator === 'undefined' ? [] : navigator.languages || [navigator.language];
+    for (var i = 0; i < tags.length; i++) if (Core.languageOf(tags[i])) return Core.languageOf(tags[i]);
+    return 'en';
+  }
 
   function tx(id, params) {
     return Core.t(loc, id, params);
@@ -247,7 +260,7 @@ function hfRunForm(Core, config, mount) {
     var field = ctl.field;
     var input = ctl.input;
     var attrs = {
-      id: ctl.id, name: field.key, 'class': 'hf-input', 'data-hf': ctl.ref, required: field.required === true,
+      id: ctl.id, name: controlName(field), 'class': 'hf-input', 'data-hf': ctl.ref, required: field.required === true,
       placeholder: PLACEHOLDER_INPUTS.indexOf(input) >= 0 && field.placeholder ? field.placeholder : null
     };
     // No maxlength: browsers cut a pasted text at that length without a word, and half a link or log would be sent.
@@ -282,7 +295,7 @@ function hfRunForm(Core, config, mount) {
     var list = el('div', { 'class': 'hf-options' });
     field.options.forEach(function (option, i) {
       var id = ctl.id + '-' + i;
-      var box = el('input', { type: radio ? 'radio' : 'checkbox', id: id, name: field.key, value: option,
+      var box = el('input', { type: radio ? 'radio' : 'checkbox', id: id, name: controlName(field), value: option,
         'data-hf': ctl.ref, required: radio && field.required === true });
       ctl.controls.push(box);
       list.appendChild(el('div', { 'class': 'hf-option' }, [box, el('label', { 'for': id, text: option })]));
@@ -294,7 +307,7 @@ function hfRunForm(Core, config, mount) {
 
   function renderCheckbox(ctl) {
     var field = ctl.field;
-    var box = el('input', { type: 'checkbox', id: ctl.id, name: field.key, value: 'true', 'data-hf': ctl.ref,
+    var box = el('input', { type: 'checkbox', id: ctl.id, name: controlName(field), value: 'true', 'data-hf': ctl.ref,
       required: field.required === true });
     ctl.controls.push(box);
     ctl.target = box;
@@ -628,6 +641,7 @@ function hfRunForm(Core, config, mount) {
   function buildRequest(values, token, picked) {
     var envelope = { v: Core.VERSION, f: config.form, r: config.rev, d: values,
       t: Math.max(0, Date.now() - startedAt), h: String(ui.honeypot.value || '').slice(0, 200) };
+    if (config.def.locale === Core.AUTO) envelope.l = loc;
     var visible = Core.composeDescription(def, values, null);
     var body = {
       email: reporterEmail(values),

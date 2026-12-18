@@ -73,7 +73,7 @@ function labelCost(facts, brief = false) {
   const names = facts.add.length ? h('ul', { class: 'hf-names' }, facts.add.map((name) => h('li', { text: name }))) : null;
   const points = [
     brief ? '' : 'Nobody sees these fields on tickets: the app empties them as soon as the answers are saved.',
-    'One name cannot be yours: YouTrack itself writes "Email address" and the button "Send", in the language of your YouTrack. Your label for the address is behind the question mark next to it.',
+    'One name cannot be yours: YouTrack itself writes "Email address" and the button "Send", in the language of your YouTrack. When your label for the address says something else, the link shows it, too.',
     'The link then needs this app. Before you turn the app off or remove it, change back to YouTrack\'s names: without the app, new tickets from this link ' +
       'arrive without their answers.'
   ].filter(Boolean);
@@ -96,10 +96,8 @@ function labelCost(facts, brief = false) {
 
 /** How often YouTrack may ask. `requests`: how many changes there are. */
 export function approvalText(requests) {
-  return requests > 3
-    ? 'YouTrack may ask you to approve every change, here up to ' + requests + ' times. With "Approve and don\'t ask again" it asks only once for each kind ' +
-      'of change. The question appears at the top of this page.'
-    : 'YouTrack may ask you to approve the changes. The question appears at the top of this page.';
+  return 'YouTrack may ask you to approve the changes, at the top of this page.' + (requests > 3
+    ? ' Choose "Approve and don\'t ask again" for each kind of change; with "Approve once" it can ask up to ' + requests + ' times.' : '');
 }
 
 /** A small picture of one question, as each choice shows it. Only for the eye: the texts say the same. */

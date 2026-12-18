@@ -25,7 +25,7 @@
  * knows them by their name (FormCore.LABEL_NAME_RE) and by the pages that use them (Page.fields).
  * Forms with the same question share a field.
  */
-import { findTargetField } from './model.js';
+import { findTargetField, onSite } from './model.js';
 
 const FormCore = window.FormCore;
 const NAME_LENGTH = 150;
@@ -135,7 +135,7 @@ export function labelPlan(store, form, fields) {
     const own = ownBox(field, fields);
     // the page has no box for a field that older versions on websites leave empty (boxProblem)
     if (own && !boxProblem(form, field, fields)) return { field, own };
-    return { field, spec: FormCore.labelField(form.def, field) };
+    return { field, spec: FormCore.labelField(onSite(form.def), field) };
   });
   const isLast = (item, pf) => !!before[item.field.key] && before[item.field.key].id === pf.id;
   const sameQuestion = (item, pf) => pf.title === item.field.label || pf.title === item.field.label + '*';

@@ -21,6 +21,7 @@
 import { initTheme } from './theme.js';
 import { createApi } from './api.js';
 import { h, errorNotice, loader, put, showTop } from './ui.js';
+import { setSiteLanguage } from './model.js';
 import { mountList } from './view-list.js';
 import { mountEditor } from './view-editor.js';
 import { mountPublish } from './view-publish.js';
@@ -76,7 +77,8 @@ function createApp(host, entity) {
 async function boot(app) {
   put(root, loader('Loading forms…'));
   try {
-    const res = await app.api.loadStore();
+    const [res, language] = await Promise.all([app.api.loadStore(), app.api.language()]);
+    setSiteLanguage(language);
     if (res.project && typeof res.project === 'object') {
       app.project.key = String(res.project.key || app.project.key);
       app.project.name = String(res.project.name || app.project.name || app.project.key);

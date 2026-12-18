@@ -23,7 +23,7 @@ import {
   debounce, withBusy, holdQuestions, viewHeading, keepFocus, keepInView, errorText, put
 } from './ui.js';
 import { currentTheme } from './theme.js';
-import { draftFromDef, projectErrors, adoptTypes, ownMessage, formStatus, onWebsite } from './model.js';
+import { draftFromDef, projectErrors, adoptTypes, ownMessage, formStatus, onWebsite, writtenIn, siteLanguage } from './model.js';
 import { linkButtons, directLink } from './form-link.js';
 import { updateEntry } from './online-form.js';
 import {
@@ -152,7 +152,8 @@ export function mountEditor(app, params) {
 
   /** A new form in the language of the admin's YouTrack, with a title that no other form has. */
   function firstDefinition() {
-    const def = FormCore.newDefinition(String((window.YTApp && window.YTApp.locale) || '').slice(0, 2).toLowerCase());
+    const def = FormCore.newDefinition(writtenIn({ locale: FormCore.AUTO }));
+    def.locale = FormCore.AUTO;
     const { title } = def;
     const taken = Object.keys(app.store.forms).map((key) => app.store.forms[key].def.title);
     for (let n = 2; taken.indexOf(def.title) >= 0; n++) def.title = title + ' ' + n;
@@ -255,9 +256,10 @@ export function mountEditor(app, params) {
       onInput: (v) => { d.title = v; changed(); }
     });
     const lang = selectField({
-      id: 'hf-set-locale', label: 'Language', value: FormCore.locale(d.locale),
-      options: [{ value: 'en', label: 'English' }, { value: 'tr', label: 'Türkçe' }, { value: 'de', label: 'Deutsch' }],
-      hint: 'For error messages and similar texts.',
+      id: 'hf-set-locale', label: 'Language', value: d.locale === FormCore.AUTO ? d.locale : FormCore.locale(d.locale),
+      options: [{ value: FormCore.AUTO, label: 'YouTrack language of the viewer' }, { value: 'en', label: 'English' }, { value: 'de', label: 'Deutsch' },
+        { value: 'tr', label: 'Türkçe' }],
+      hint: languageHint(d),
       onChange: (v) => {
         translateStarters(d, v);
         renderAll();
@@ -270,12 +272,12 @@ export function mountEditor(app, params) {
     });
     const submit = textField({
       id: 'hf-set-submit', label: 'Button label', value: d.submitLabel, maxLength: LIMITS.submitLabel,
-      placeholder: FormCore.t(d.locale, 'send'), hint: 'Leave empty to use the default shown in the box. The direct link always has YouTrack\'s own button.',
+      placeholder: FormCore.t(writtenIn(d), 'send'), hint: 'Leave empty to use the default shown in the box. The direct link always has YouTrack\'s own button.',
       onInput: (v) => { d.submitLabel = v; changed(); }
     });
     const success = textField({
       id: 'hf-set-success', label: 'Message after sending', multiline: true, rows: 2, value: d.successMessage,
-      maxLength: LIMITS.successMessage, placeholder: FormCore.t(d.locale, 'success'),
+      maxLength: LIMITS.successMessage, placeholder: FormCore.t(writtenIn(d), 'success'),
       hint: 'Shown after sending on the direct link, and on your own website when YouTrack allows it (Share). ' +
         'Leave empty to use the default shown in the box.',
       onInput: (v) => { d.successMessage = v; changed(); }
@@ -289,16 +291,26 @@ export function mountEditor(app, params) {
         h('div', { class: 'hf-grid-2' }, submit.wrap, success.wrap)));
   }
 
+  function languageHint(d) {
+    if (d.locale === FormCore.AUTO) {
+      return 'For error messages and similar texts: that of YouTrack on the direct link, and of the browser on your website.';
+    }
+    return 'For error messages and similar texts.' + (d.locale === siteLanguage() ? ''
+      : ' On the direct link, "Email address" and "Send" stay in YouTrack\'s language; your label stands above the email box.');
+  }
+
   /** Changes the language. The title and labels that every new form starts with follow, unless somebody changed them. */
   function translateStarters(d, locale) {
-    const from = FormCore.newDefinition(d.locale);
-    const to = FormCore.newDefinition(locale);
-    if (d.title.replace(/ \d+$/, '') === from.title) d.title = to.title + d.title.slice(from.title.length);
-    d.fields.forEach((field) => {
-      const at = from.fields.findIndex((f) => f.label === field.label);
-      if (at >= 0) field.label = to.fields[at].label;
-    });
     d.locale = locale;
+    if (locale === FormCore.AUTO) return; // what is there has a language already
+    const to = FormCore.newDefinition(locale);
+    const all = Object.keys(FormCore.MESSAGES).map((lang) => FormCore.newDefinition(lang));
+    const from = all.find((def) => d.title.replace(/ \d+$/, '') === def.title);
+    if (from) d.title = to.title + d.title.slice(from.title.length);
+    d.fields.forEach((field) => {
+      const at = all.map((def) => def.fields.findIndex((f) => f.label === field.label)).find((i) => i >= 0);
+      if (at !== undefined) field.label = to.fields[at].label;
+    });
   }
 
   // ---------------------------------------------------------------- errors summary
@@ -566,7 +578,7 @@ export function mountEditor(app, params) {
       const def = FormCore.normalizeDefinition(ed.draft).def;
       ed.previewCtl = window.hfRunForm(FormCore, {
         v: 1, base: '', carrier: '', form: ed.key || 'preview', rev: 0, def: FormCore.publicDefinition(def),
-        captchaSiteKey: '', cors: false, preview: true
+        captchaSiteKey: '', cors: false, preview: true, language: writtenIn(def)
       }, mount);
     } catch (e) {
       put(previewBox, errorNotice('The preview could not be shown: ' + errorText(e)));

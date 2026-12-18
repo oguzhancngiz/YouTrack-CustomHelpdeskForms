@@ -187,7 +187,7 @@ function run() {
   var radios = q(b, '#hf-3-0').parentNode.parentNode.parentNode;
   eq('b: radio group', [radios.tagName, radios.getAttribute('role'), radios.getAttribute('aria-required'), qa(radios, 'input[type=radio]').length, q(radios, 'legend').textContent],
     ['FIELDSET', 'radiogroup', 'true', 3, 'How urgent is it?*']);
-  eq('b: radio names', qa(radios, 'input').map(function (r) { return r.getAttribute('name'); }), ['priority', 'priority', 'priority']);
+  eq('b: radio names', qa(radios, 'input').map(function (r) { return r.getAttribute('name'); }), ['f-priority', 'f-priority', 'f-priority']);
   var multi = q(b, '#hf-4-0').parentNode.parentNode.parentNode;
   eq('b: checkbox group', [multi.tagName, multi.hasAttribute('role'), qa(multi, 'input[type=checkbox]').length], ['FIELDSET', false, 3]);
   // no inputmode: the iPhone number pads have no minus key and may show the wrong decimal separator
@@ -230,19 +230,19 @@ function run() {
   ctlB.destroy();
 
   // ---------------------------------------------------------------- (c) rich form, real sending
-  window.__storage.removeItem('hf-draft:rich-form:4');
+  window.__storage.removeItem('hf-draft:0f8fad5b-d9cb-469f-a165-70867728950e:rich-form:4');
   var mountC = newMount();
   var ctlC = hfRunForm(FormCore, richConfig({}), mountC);
   var c = mountC.shadowRoot;
   ok('c: dark scheme in customer page', q(c, 'style').textContent.indexOf('@media (prefers-color-scheme:dark){:host(:not([data-hf-theme="light"])) .hf{') >= 0);
   fillRich(c);
   window.__runTimers();
-  var draft = JSON.parse(window.__storage.getItem('hf-draft:rich-form:4') || 'null');
+  var draft = JSON.parse(window.__storage.getItem('hf-draft:0f8fad5b-d9cb-469f-a165-70867728950e:rich-form:4') || 'null');
   eq('c: draft saved', draft && [draft.email, draft.priority, draft.platforms, draft.terms, draft.call_at], ['jane@example.com', 'High', ['Windows', 'Linux'], true, '2026-12-31T14:30']);
 
   // re-render restores the draft
   ctlC.destroy();
-  eq('c: destroy keeps draft', window.__storage.getItem('hf-draft:rich-form:4') !== null, true);
+  eq('c: destroy keeps draft', window.__storage.getItem('hf-draft:0f8fad5b-d9cb-469f-a165-70867728950e:rich-form:4') !== null, true);
   ctlC = hfRunForm(FormCore, richConfig({}), mountC);
   c = mountC.shadowRoot;
   eq('c: draft restored', [q(c, '#hf-0').value, q(c, '#hf-2').value, q(c, '#hf-3-2').checked, q(c, '#hf-4-2').checked, q(c, '#hf-13').checked, q(c, '#hf-6').value],
@@ -270,9 +270,9 @@ function run() {
   eq('c: success', [visible(q(c, 'form')), visible(q(c, '.hf-success')), q(c, '.hf-success-message').textContent, q(c, '.hf-success-id').textContent],
     [false, true, 'Thank you. We received your request.', 'Your request number is HELP-108.']);
   eq('c: idle again', [button.textContent, button.hasAttribute('aria-busy'), q(c, '.hf-status').textContent], ['Send request', false, '']);
-  eq('c: draft removed', window.__storage.getItem('hf-draft:rich-form:4'), null);
+  eq('c: draft removed', window.__storage.getItem('hf-draft:0f8fad5b-d9cb-469f-a165-70867728950e:rich-form:4'), null);
   window.__runTimers();
-  eq('c: draft not re-saved by a pending timer', window.__storage.getItem('hf-draft:rich-form:4'), null);
+  eq('c: draft not re-saved by a pending timer', window.__storage.getItem('hf-draft:0f8fad5b-d9cb-469f-a165-70867728950e:rich-form:4'), null);
   var sentBefore = window.__fetchLog.length;
   window.__advance(FormCore.LIMITS.minFillMs + 500);
   fire(q(c, 'form'), 'submit');
@@ -353,7 +353,7 @@ function run() {
 
   // ---------------------------------------------------------------- (w) minimum fill time
   // Sent right after the form appeared (a reload that restored the draft): wait, then send with t >= minFillMs.
-  window.__storage.removeItem('hf-draft:rich-form:4');
+  window.__storage.removeItem('hf-draft:0f8fad5b-d9cb-469f-a165-70867728950e:rich-form:4');
   var mountW = newMount();
   var ctlW = hfRunForm(FormCore, richConfig({}), mountW);
   var w = mountW.shadowRoot;
@@ -412,7 +412,43 @@ function run() {
   dueW.forEach(function (fn) { fn(); });
   window.__drain();
   eq('w: destroyed while waiting never sends', window.__fetchLog.length, 1);
-  window.__storage.removeItem('hf-draft:rich-form:4');
+  window.__storage.removeItem('hf-draft:0f8fad5b-d9cb-469f-a165-70867728950e:rich-form:4');
+
+  // ---------------------------------------------------------------- (m) no language of its own: that of the browser
+  var autoDef = FormCore.normalizeDefinition({ title: 'T', locale: 'auto', fields: FormCore.newDefinition('en').fields }).def;
+  var autoForm = function (language) {
+    var mount = newMount();
+    var ctl = hfRunForm(FormCore, { v: 1, base: '', carrier: '', form: 'auto', rev: 1, def: FormCore.publicDefinition(autoDef),
+      captchaSiteKey: '', cors: false, preview: true, language: language }, mount);
+    var r = mount.shadowRoot;
+    typeIn(q(r, '#hf-0'), 'a@b.co');
+    typeIn(q(r, '#hf-1'), 'Hi');
+    submit(r);
+    var result = [q(r, '.hf').getAttribute('lang'), q(r, 'button[type=submit]').textContent, JSON.parse(qa(r, '.hf-preview pre')[2].textContent).l];
+    ctl.destroy();
+    window.__storage.removeItem('hf-draft::auto:1');
+    return result;
+  };
+  eq('m: the language of the preview', autoForm('de'), ['de', 'Senden', 'de']);
+  var own = FormCore.languageOf(navigator.language || navigator.browserLanguage) || 'en';
+  eq('m: the language of the browser', autoForm(undefined), [own, FormCore.t(own, 'send'), own]);
+
+  // ---------------------------------------------------------------- (o) fields with the names of form properties, two forms on one page
+  var oddDef = FormCore.normalizeDefinition({ title: 'T', locale: 'en', fields: FormCore.newDefinition('en').fields.concat(['hidden', 'reset', 'submit', 'elements'].map(function (key) {
+    return { key: key, label: key, input: 'text', target: { kind: 'line' } };
+  })) });
+  eq('o: definition valid', oddDef.errors, []);
+  var oddForm = function (carrier) {
+    var mount = newMount();
+    return { ctl: hfRunForm(FormCore, { v: 1, base: '', carrier: carrier, form: 'odd', rev: 1, def: FormCore.publicDefinition(oddDef.def), captchaSiteKey: '', cors: false, preview: true }, mount), r: mount.shadowRoot };
+  };
+  var oddA = oddForm('a');
+  typeIn(q(oddA.r, '#hf-0'), 'a@b.co');
+  typeIn(q(oddA.r, '#hf-1'), 'Secret');
+  submit(oddA.r);
+  eq('o: a field called "hidden" does not stop the form', JSON.parse(qa(oddA.r, '.hf-preview pre')[2].textContent).d.subject, 'Secret');
+  eq('o: names of controls never hide properties of the form', qa(oddA.r, '.hf-form [name]').every(function (c) { return c.getAttribute('name').indexOf('-') > 0; }), true);
+  oddA.ctl.destroy();
 
   // ---------------------------------------------------------------- (n) Turkish numbers: canonical in the envelope
   var trDef = FormCore.normalizeDefinition({ title: 'Tutar', locale: 'tr', fields: [
@@ -492,7 +528,7 @@ function run() {
   // ---------------------------------------------------------------- edge cases
   window.grecaptcha = undefined;
   var mountH = newMount();
-  window.__storage.setItem('hf-draft:rich-form:4', JSON.stringify({ product: 'Not an option', priority: ['High', 'Low'], email: 42, terms: 'yes', subject: 'Kept' }));
+  window.__storage.setItem('hf-draft:0f8fad5b-d9cb-469f-a165-70867728950e:rich-form:4', JSON.stringify({ product: 'Not an option', priority: ['High', 'Low'], email: 42, terms: 'yes', subject: 'Kept' }));
   var ctlH = hfRunForm(FormCore, richConfig({}), mountH);
   var h = mountH.shadowRoot;
   eq('h: tampered draft ignored safely', [q(h, '#hf-2').value, q(h, '#hf-3-0').checked, q(h, '#hf-3-2').checked, q(h, '#hf-0').value, q(h, '#hf-13').checked, q(h, '#hf-1').value],
@@ -504,7 +540,7 @@ function run() {
   eq('h: destroying the older run keeps the newer form', qa(h, '.hf').length, 1);
   ctlH2.destroy();
   eq('h: destroying the newer run empties the root', h.childNodes.length, 0);
-  window.__storage.removeItem('hf-draft:rich-form:4');
+  window.__storage.removeItem('hf-draft:0f8fad5b-d9cb-469f-a165-70867728950e:rich-form:4');
 
   var mountI = newMount();
   var ctlI = hfRunForm(FormCore, richConfig({}), mountI);

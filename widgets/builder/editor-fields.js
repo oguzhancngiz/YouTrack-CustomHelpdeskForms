@@ -29,9 +29,9 @@ import {
 import {
   INPUT_LABELS, KIND_LABELS, inputLabel, typeLabel, isOptionInput, isTextInput, usesPlaceholder, allowedInputs,
   targetLabel, targetValue, savedText, ownMessage, findTargetField, lostField, keyFromLabel, uniqueKey,
-  namesOutside, archivedNames, quoted, conditionText
+  namesOutside, archivedNames, quoted, conditionText, writtenIn
 } from './model.js';
-import { boxProblem } from './online-form.js';
+import { boxProblem, emailLabelPlace } from './online-form.js';
 import { savingFields } from './label-fields.js';
 
 const FormCore = window.FormCore;
@@ -349,7 +349,8 @@ export function refreshFields(ed) {
     row.classList.toggle('hf-field-bad', errors.length > 0);
     document.getElementById(m.uid + '-star').hidden = !required;
     document.getElementById(m.uid + '-meta').textContent = inputLabel(field.input) + ' · ' + savedText(field.target) +
-      (required ? ' · Required' : '');
+      (required ? ' · Required' : '') +
+      (isEmailTarget(field.target) && emailLabelPlace(ed.draft, field.label) === 'above' ? ' · the direct link also says "Email address"' : '');
     const problem = document.getElementById(m.uid + '-problem');
     const texts = Array.from(new Set(errors.map((e) => ownMessage(ed.draft, e))));
     refreshNotes(ed, field);
@@ -525,7 +526,7 @@ function filesRow(ed) {
   const m = filesMeta(ed);
   const label = textField({
     id: 'hf-att-label', label: 'Label', value: a.label, maxLength: LIMITS.label,
-    placeholder: FormCore.t(ed.draft.locale, 'files'), hint: 'Leave empty to use the default shown in the box.',
+    placeholder: FormCore.t(writtenIn(ed.draft), 'files'), hint: 'Leave empty to use the default shown in the box.',
     onInput: (v) => { a.label = v; ed.changed(); }
   });
   const max = textField({
@@ -565,7 +566,7 @@ function refreshFiles(ed) {
   const m = filesMeta(ed);
   const name = document.getElementById(m.uid + '-name');
   if (!name) return;
-  name.textContent = a.label.trim() || FormCore.t(ed.draft.locale, 'files');
+  name.textContent = a.label.trim() || FormCore.t(writtenIn(ed.draft), 'files');
   const n = a.maxFiles || 3;
   document.getElementById(m.uid + '-meta').textContent = 'File upload · up to ' + n + (n === 1 ? ' file' : ' files') + ' · optional, always last';
 }
@@ -590,7 +591,7 @@ function labelControl(ed, field, m, p, title, index) {
     maxLength: LIMITS.label,
     path: p + '.label',
     hint: field.target && field.target.kind === 'email'
-      ? 'On the direct link, YouTrack writes its own name for this box, "Email address", in the language of your YouTrack. Your label is behind the question mark next to it.' : '',
+      ? 'On the direct link, YouTrack writes its own name for this box, "Email address", in its own language. When your label says something else, the link shows it, too.' : '',
     onInput: (value) => {
       field.label = value;
       if (m.autoKey) field.key = uniqueKey(keyFromLabel(value), takenKeys(ed, field));
@@ -1108,7 +1109,7 @@ function appendField(ed, field, spoken) {
 
 function addItem(ed, item) {
   if (!canAddField(ed)) return;
-  const loc = FormCore.locale(ed.draft.locale);
+  const loc = writtenIn(ed.draft);
   const label = item.label[loc] || item.label.en;
   appendField(ed, {
     key: uniqueKey(keyFromLabel(label), takenKeys(ed, null)),

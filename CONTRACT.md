@@ -55,7 +55,9 @@ envelope and error tags. Read it first. Never duplicate its rules elsewhere: cal
 - YouTrack's page names its boxes itself: "Email address", "Summary", "Description", and for a custom field its localized
   name or name. The box for files has no name. Nothing in a block changes that; `description` of a block is a hint next to the name.
 - "Email address" and "Send" are in the language of the person's YouTrack profile. People who are not signed in have the one of
-  the user "guest", whose language cannot be chosen in the list of users. The language of the form has no influence.
+  the user "guest", whose language cannot be chosen in the list of users. The language of the form has no influence, and neither
+  has the browser or a parameter of the address; `/form-without-authorization?id=` has the system language, too. Only
+  YouTrack's own embedding code takes `data-lang`.
 - `POST .../feedbackForms/{formId}` with `{title, confirmationText, blocks: [...]}` replaces all blocks; blocks with an
   `id` are kept, and an unknown `id` is dropped without an error. A `CustomFieldFeedbackBlock` needs
   `projectField: {id, $type}`. User fields are refused.
@@ -149,6 +151,23 @@ box of that one (`ownBox`).
 - A label field takes two requests, so two approvals, and they cannot be one (measured): `POST admin/projects/{id}/customFields`
   takes only a custom field that exists, and `POST admin/customFieldSettings/customFields` ignores `instances`.
 - `POST groups` is not declared in the manifest on purpose: an approval would also cover changes to other groups.
+
+## Languages
+
+`def.locale` is `en`, `de`, `tr` or `auto` (`FormCore.AUTO`, the choice of a new form): the texts of the app follow the person.
+
+- Nothing shows or stores a text of an `auto` form before `FormCore.inLanguage(def, lang)` gave it a language.
+- **Website:** `form-runtime.js` takes the first language of the browser that has texts, and sends it as `l` in the envelope, so
+  that the rule answers in it.
+- **Direct link:** hints and the message after sending are part of the online form and the same for everybody. They have the
+  language of this YouTrack (`siteLanguage` in model.js, from `admin/globalSettings/localeSettings` or `config`). The page record
+  keeps it as `lang`, so the link is updated when the language of YouTrack changes. Messages of the rule have it, too. They do
+  not follow the profile (`User.language`): YouTrack takes the account from the email address that somebody types.
+- **Tickets** have the language of YouTrack (`page.lang`), because agents read them.
+- Nobody knows in which language a person types a number or a date on the direct link of an `auto` form. So `parseNumber` and
+  `readDate` take only what means the same in every language: "1.500" is refused, "1500" and "12,5" are not.
+- The label of the email field stands above YouTrack's box when the form has another language than YouTrack
+  (`emailLabelPlace`).
 
 ## Backend endpoints (backend.js, scope `project`, all `permissions: ['UPDATE_PROJECT']`)
 
@@ -274,6 +293,23 @@ draft, so nothing that was typed meanwhile is lost.
 YouTrack asks the admin to approve the widget's changes at the top of the frame, in place of the app. `showQuestion` and, for
 several requests in a row, `holdQuestions` in `ui.js` bring that into view; `scrollTo` explains how a frame scrolls the
 YouTrack page.
+
+## Security
+
+Reviewed for 1.6.0 (the rule and the backend, the form for websites, the builder); what was found has tests.
+
+- **A script error must not let a request through.** YouTrack creates the ticket as it was sent when a rule ends with an error
+  (measured: an object in the place of a number in the envelope was enough). So `guarded` in `intake.js` refuses the request when
+  anything goes wrong, the envelope takes only values of the right type, and no text can keep the rule busy for long.
+- **Requests made by hand** can fill every project field, as with any online form of YouTrack. The rule escapes "text" fields that
+  the form does not have (`calmTexts`), because agents see them as Markdown, and empties a field that should have a fixed value but
+  did not take it. Other fields keep their value: a workflow rule of the project may have set it.
+- **Texts of strangers** are escaped in the ticket: no HTML, images, disguised links or mentions. YouTrack takes `.@login` and
+  `_@login` for mentions, too.
+- **Nothing tells a stranger who has an account:** messages never depend on the account of the email address.
+- **Backup files** are untrusted: a form that is there keeps its status and its websites, the dialog lists every answer that would
+  go elsewhere, and the code of a tag counts only for a tag with that name that the admin may add (`foreignTags`).
+- **Websites:** controls never have the name of a property of their form, and drafts belong to one online form.
 
 ## Tests
 

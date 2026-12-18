@@ -28,7 +28,7 @@
  * definition stored in the project, not on anything the browser sent.
  *
  * Stored definition of one form (Def)
- *   { title, intro, locale: 'en'|'tr'|'de', submitLabel, successMessage,
+ *   { title, intro, locale: 'auto'|'en'|'tr'|'de' (see AUTO), submitLabel, successMessage,
  *     fields: [Field], attachments: { enabled, label, maxFiles }, presets: { fields: [Preset], tags: [TagRef] } }
  * Field
  *   { key, label, help, placeholder, required, input, options: [string], maxLength, target: Target }
@@ -371,8 +371,30 @@
     }
   };
 
+  /**
+   * The language of a form whose texts follow the person who looks at it: the browser on a website, YouTrack on its own
+   * page. Whoever shows or stores a text turns such a definition into one with a language first (inLanguage); only what
+   * people type is read without one, and then a value that two languages read differently is refused.
+   */
+  var AUTO = 'auto';
+
   function locale(value) {
     return has(MESSAGES, value) ? value : 'en';
+  }
+
+  /** The language of a tag such as "de-DE" or "tr_TR", when there are texts in it, or ''. */
+  function languageOf(tag) {
+    var code = typeof tag === 'string' ? tag.slice(0, 2).toLowerCase() : '';
+    return has(MESSAGES, code) ? code : '';
+  }
+
+  /** `def` with texts in `lang` when it has no language of its own; otherwise `def` itself. */
+  function inLanguage(def, lang) {
+    if (def.locale !== AUTO) return def;
+    var copy = {};
+    Object.keys(def).forEach(function (key) { copy[key] = def[key]; });
+    copy.locale = locale(lang);
+    return copy;
   }
 
   /** Turkish and German write "1.500,25" and "24.12.2026"; English writes "1,500.25" and has no one order for dates. */
@@ -418,7 +440,8 @@
   }
 
   function clampInt(value, min, max, fallback) {
-    var n = typeof value === 'number' ? value : parseInt(value, 10);
+    // an object from a request made by hand must not run its own toString or valueOf here
+    var n = typeof value === 'number' ? value : typeof value === 'string' ? parseInt(value, 10) : NaN;
     if (!isFinite(n)) return fallback;
     n = Math.round(n);
     return n < min ? min : n > max ? max : n;
@@ -431,7 +454,8 @@
 
   /**
    * A date typed by a person, as "2026-12-24", or "". With the year first it reads the same everywhere. Otherwise the day
-   * comes first in Turkish and German; in English both orders exist, so one of the numbers has to show which is the day.
+   * comes first in Turkish and German, and in every language when there are dots; with slashes both orders exist in English, so
+   * one of the numbers has to show which is the day.
    */
   function readDate(text, loc) {
     var iso = function (y, m, d) { return y + '-' + ('0' + m).slice(-2) + '-' + ('0' + d).slice(-2); };
@@ -439,7 +463,7 @@
     if (m) return iso(m[1], m[2], m[3]);
     m = /^(\d{1,2})[-.\/ ]+(\d{1,2})[-.\/ ]+(\d{4})$/.exec(text);
     if (!m) return '';
-    if (usesComma(loc) || +m[1] > 12 || +m[1] === +m[2]) return iso(m[3], m[2], m[1]);
+    if (usesComma(loc) || (loc === AUTO && text.indexOf('.') > 0) || +m[1] > 12 || +m[1] === +m[2]) return iso(m[3], m[2], m[1]);
     return +m[2] > 12 ? iso(m[3], m[1], m[2]) : '';
   }
 
@@ -451,6 +475,11 @@
    */
   function parseNumber(text, loc) {
     var s = String(text).trim();
+    if (loc === AUTO) {
+      var point = parseNumber(s, 'en');
+      var comma = parseNumber(s, 'de');
+      return point === null ? comma : comma === null || comma === point ? point : null;
+    }
     if (usesComma(loc)) {
       if (/^-?[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
       else if (s.indexOf(',') >= 0 && s.indexOf('.') >= 0) return null;
@@ -695,7 +724,7 @@
     var def = {
       title: cleanText(src.title, LIMITS.title, false),
       intro: cleanText(src.intro, LIMITS.intro, true),
-      locale: locale(src.locale),
+      locale: src.locale === AUTO ? AUTO : locale(src.locale),
       submitLabel: cleanText(src.submitLabel, LIMITS.submitLabel, false),
       successMessage: cleanText(src.successMessage, LIMITS.successMessage, true),
       fields: [],
@@ -858,7 +887,8 @@
    *     rev: the revision it shows; boxes: the fields that have a box of their own there; more: whether it asks for
    *     the others in the text above its description box (see pagePlan); fields: the boxes that are label fields
    *     (labelField), with the stamp by which the rule knows them (ProjectCustomField.hfLabel, set by the backend);
-   *     own: the names of the custom fields that the other boxes belong to
+   *     own: the names of the custom fields that the other boxes belong to; lang: the language of the app's texts there,
+   *     only for a form without a language of its own (AUTO)
    * Only the backend writes it; the intake rule reads it (and writes `carrier.bound` when a carrier is connected).
    */
   function normalizeStore(raw) {
@@ -931,6 +961,7 @@
       fields: {},
       own: {} // { [field key]: name of the custom field that its box belongs to }
     };
+    if (has(MESSAGES, raw.lang)) page.lang = raw.lang;
     page.boxes.forEach(function (key) {
       var own = isObject(raw.own) && has(raw.own, key) ? cleanText(raw.own[key], 200, false) : '';
       if (own) page.own[key] = own;
@@ -1182,7 +1213,8 @@
    * Text that YouTrack's Markdown shows as typed. Inline markup characters are escaped, and so is markup that only
    * counts at the start of a line (headings, lists, quotes). A backslash does not stop YouTrack from turning
    * "@login" into a mention (verified), which would let a customer notify YouTrack users, so a zero-width space
-   * goes after an @ that could start a mention; email addresses (letter before the @) stay as they are.
+   * goes after every @ that does not follow a letter or digit: ".@login" and "_@login" are mentions, too (verified), and
+   * "name@example.com" is not.
    */
   function escapeMarkdown(text) {
     return String(text)
@@ -1190,7 +1222,7 @@
       .replace(/&(?=#?[A-Za-z0-9]{1,31};)/g, '\\&')
       .replace(/^(\s*)([#+=>-])/gm, '$1\\$2')
       .replace(/^(\s*\d{1,9})([.)])/gm, '$1\\$2')
-      .replace(/(^|[^A-Za-z0-9._%+\-])@(?=[A-Za-z0-9_.\-])/g, '$1@\u200B');
+      .replace(/(^|[^A-Za-z0-9])@(?=[^\s@])/g, '$1@\u200B');
   }
 
   /**
@@ -1198,16 +1230,21 @@
    * that could start a mention is written as %40, which is the same address. The address must have no space, < or >.
    */
   function autolink(address) {
-    return '<' + address.replace(/([^A-Za-z0-9._%+\-])@/g, '$1%40') + '>';
+    return '<' + address.replace(/([^A-Za-z0-9])@/g, '$1%40') + '>';
   }
 
   /** A web address found in a text, without the punctuation that ends the sentence or the bracket around it. */
   function trimAddress(text) {
-    var address = text.replace(/[.,;:!?'\]]+$/, '');
-    while (/\)$/.test(address) && address.split(')').length > address.split('(').length) {
-      address = address.slice(0, -1).replace(/[.,;:!?'\]]+$/, '');
+    // in one pass: a text of 20,000 brackets must not keep the rule busy, because YouTrack stops rules that take too long
+    var open = text.split('(').length;
+    var close = text.split(')').length;
+    var end = text.length;
+    for (; end > 0; end--) {
+      var last = text.charAt(end - 1);
+      if (last === ')' && close > open) close--;
+      else if (".,;:!?']".indexOf(last) < 0) break;
     }
-    return address;
+    return text.slice(0, end);
   }
 
   /** escapeMarkdown for one line; web addresses that it would change are written as autolinks. */
@@ -1276,7 +1313,7 @@
   /**
    * Finds the envelope at the end of a description.
    * Returns { found: false } when there is none, { found: true, error: true } when it cannot be read, or
-   * { found: true, payload: { v, f, r, d, t, h, bind } }.
+   * { found: true, payload: { v, f, r, d, t, h, l, bind } }. `l`: the language that the person saw, for a form without one.
    */
   function parseEnvelope(description) {
     var text = String(description || '');
@@ -1299,6 +1336,7 @@
       d: isObject(parsed.d) ? parsed.d : {},
       t: clampInt(parsed.t, 0, 1e12, 0),
       h: typeof parsed.h === 'string' ? parsed.h.slice(0, 200) : '',
+      l: languageOf(parsed.l),
       bind: typeof parsed.bind === 'string' && STAMP_RE.test(parsed.bind) ? parsed.bind : ''
     };
     if (!payload.f) return { found: true, error: true };
@@ -1387,6 +1425,9 @@
     MESSAGES: MESSAGES,
     t: t,
     locale: locale,
+    AUTO: AUTO,
+    languageOf: languageOf,
+    inLanguage: inLanguage,
     cleanText: cleanText,
     randomId: randomId,
     normalizeDefinition: normalizeDefinition,

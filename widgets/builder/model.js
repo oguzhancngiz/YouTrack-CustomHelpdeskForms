@@ -20,6 +20,20 @@
 
 const FormCore = window.FormCore;
 
+// ------------------------------------------------------------------ languages
+
+let site = 'en';
+/** The language of this YouTrack ("fr"): its page of an online form speaks it to people who are not signed in. */
+export const siteLanguage = () => site;
+export const setSiteLanguage = (tag) => { site = String(tag || 'en').slice(0, 2).toLowerCase(); };
+
+/** The definition as YouTrack's page shows it. */
+export const onSite = (def) => FormCore.inLanguage(def, site);
+
+/** The language for new labels and for the preview: that of the form, or that of the admin when the form has none. */
+export const writtenIn = (def) => (def.locale === FormCore.AUTO
+  ? FormCore.languageOf(window.YTApp && window.YTApp.locale) || 'en' : FormCore.locale(def.locale));
+
 export const INPUT_LABELS = {
   text: 'Single-line text',
   textarea: 'Multi-line text',

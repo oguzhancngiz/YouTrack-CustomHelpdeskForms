@@ -196,7 +196,7 @@ export function buildPage(config) {
   const def = config.def || {};
   return [
     '<!DOCTYPE html>',
-    '<html lang="' + escapeHtml(Core.locale(def.locale)) + '">',
+    def.locale === Core.AUTO ? '<html>' : '<html lang="' + escapeHtml(Core.locale(def.locale)) + '">',
     '<head>',
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
