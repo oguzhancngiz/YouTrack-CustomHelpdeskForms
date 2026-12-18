@@ -235,6 +235,9 @@ async function run(M, P) {
   const big = JSON.parse(JSON.stringify(fresh));
   for (let i = 0; i < 3; i++) big.fields.push({ key: 'long' + i, label: 'Long ' + i, input: 'textarea', maxLength: 20000, target: { kind: 'line' } });
   eq('text budget', C.normalizeDefinition(big).errors.map((e) => e.code + '@' + e.path), ['tooBig@fields.' + (big.fields.length - 3) + '.maxLength']);
+  const lists = JSON.parse(JSON.stringify(fresh));
+  for (let i = 0; i < 2; i++) lists.fields.push({ key: 'list' + i, label: 'List ' + i, input: 'multiselect', options: Array.from({ length: 150 }, (x, n) => 'option ' + n + ' ' + 'x'.repeat(130 + i * 20)), target: { kind: 'line' } });
+  eq('text budget: long lists of options', C.normalizeDefinition(lists).errors.map((e) => e.code + '@' + e.path), ['tooBig@fields.' + (lists.fields.length - 1) + '.options']);
   const presetPath = (name, type, value) => C.normalizeDefinition({ title: 'P', fields: fresh.fields, presets: { fields: [{ target: { kind: 'field', id: '1-9', name, type }, value }] } }).errors.map((e) => e.path);
   eq('a wrong fixed value leads to its box, a field that cannot be used to the list of fields', [presetPath('Count', 'integer', '1.9'), presetPath('First Reply', 'date and time', '2026-12-31T17:00Z')], [['presets.fields.0.value'], ['presets.fields.0']]);
   const longSum = C.normalizeDefinition({ title: 'L', fields: [

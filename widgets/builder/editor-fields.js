@@ -250,11 +250,11 @@ export function fixButtons(ed, err, idPrefix) {
 
 /** The form can hold more text than a ticket: buttons to the three fields that take the most. */
 function longestFields(ed, idPrefix) {
-  const size = (f) => f.maxLength || FormCore.defaultMaxLength(f.input, f.target);
-  return ed.draft.fields.filter((f) => isTextInput(f.input) && f.input !== 'email').sort((a, b) => size(b) - size(a)).slice(0, 3)
-    .map((field) => button('Shorten "' + (field.label.trim() || 'Untitled field') + '" (' + size(field) + ')', {
-      id: idPrefix + 'max-' + ed.draft.fields.indexOf(field), small: true,
-      onClick: () => ed.focusPath('fields.' + ed.draft.fields.indexOf(field) + '.maxLength')
+  return FormCore.normalizeDefinition(ed.draft).def.fields.map((field, index) => ({ field, index, size: FormCore.longestValue(field) }))
+    .sort((a, b) => b.size - a.size).slice(0, 3)
+    .map(({ field, index, size }) => button('Shorten ' + (isOptionInput(field.input) ? 'the options of ' : '') + '"' + (field.label || 'Untitled field') + '" (' + size + ')', {
+      id: idPrefix + 'max-' + index, small: true,
+      onClick: () => ed.focusPath('fields.' + index + (isOptionInput(field.input) ? '.options' : '.maxLength'))
     }));
 }
 

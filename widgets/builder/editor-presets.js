@@ -36,7 +36,8 @@ const VALUE_HINTS = {
 function presetMeta(ed, preset) {
   let m = ed.meta.get(preset);
   if (!m) {
-    m = { uid: uid('pre') };
+    // values: what was entered for each field that this row was set to, because the arrow keys pass over the fields of a closed list
+    m = { uid: uid('pre'), values: new Map() };
     ed.meta.set(preset, m);
   }
   return m;
@@ -128,10 +129,9 @@ function fixedRow(ed, preset, index) {
     onChange: (value) => {
       const next = (ed.catalog.fields || []).find((f) => f.id === value);
       if (!next) return;
-      m.values = m.values || {};
-      if (preset.target) m.values[preset.target.name] = preset.value;
+      if (preset.target) m.values.set(preset.target.name, preset.value);
       preset.target = { kind: 'field', id: next.id, name: next.name, type: next.type };
-      preset.value = m.values[next.name] || (isMultiType(next.type) ? [] : '');
+      preset.value = m.values.get(next.name) || (isMultiType(next.type) ? [] : '');
       renderPresets(ed);
       ed.changed();
     }

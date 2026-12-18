@@ -623,7 +623,7 @@
     var emailCount = 0;
     var requiredSummary = 0;
     var textTotal = 0;
-    var longest = -1; // the field whose maximum length can be lowered the most
+    var most = { size: 0, path: 'fields' }; // the field that takes the most of it
     var fieldTargets = Object.create(null); // custom field name (lowercase) -> who writes it
     for (var i = 0; i < rawFields.length && i < LIMITS.fields; i++) {
       var f = normalizeField(rawFields[i]);
@@ -633,8 +633,9 @@
       if (!KEY_RE.test(f.key)) issue(errors, p + '.key', 'key', name + ': the key must start with a letter and use only a-z, 0-9 and _.');
       else if (keys[f.key] === true) issue(errors, p + '.key', 'keyDuplicate', name + ': another field already uses the key "' + f.key + '".');
       keys[f.key] = true;
-      textTotal += longestValue(f);
-      if (f.maxLength && f.input !== 'email' && (longest < 0 || f.maxLength > def.fields[longest].maxLength)) longest = i;
+      var size = longestValue(f);
+      textTotal += size;
+      if (size > most.size) most = { size: size, path: p + (f.maxLength ? '.maxLength' : '.options') };
       if (!f.label) issue(errors, p + '.label', 'label', 'Field ' + (i + 1) + ': enter a label.');
 
       if (TEXT_INPUTS.indexOf(f.input) >= 0 && f.input !== 'email') {
@@ -688,7 +689,7 @@
     if (!emailCount) issue(errors, 'fields', 'email', 'The form needs an email field whose value is saved as the reporter\'s email address.');
     if (!requiredSummary) issue(errors, 'fields', 'summary', 'At least one required field must be saved to the ticket summary.');
     if (textTotal > LIMITS.textBudget) {
-      issue(errors, longest < 0 ? 'fields' : 'fields.' + longest + '.maxLength', 'tooBig', 'The fields of this form can hold about ' + textTotal + ' characters together, more than one ticket can take (' + LIMITS.textBudget + '). Lower the maximum length of some text fields.');
+      issue(errors, most.path, 'tooBig', 'The fields of this form can hold about ' + textTotal + ' characters together, more than one ticket can take (' + LIMITS.textBudget + '). Lower the maximum length of some text fields, or shorten long lists of options.');
     }
 
     var att = isObject(src.attachments) ? src.attachments : {};
@@ -1282,6 +1283,7 @@
     inputWrites: inputWrites,
     defaultMaxLength: defaultMaxLength,
     longestMaxLength: longestMaxLength,
+    longestValue: longestValue,
     fitsInteger: fitsInteger,
     sameNumber: sameNumber,
     FORM_KEY_RE: FORM_KEY_RE,

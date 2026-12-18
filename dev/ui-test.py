@@ -37,6 +37,7 @@ class Server(http.server.SimpleHTTPRequestHandler):
 
 
 def serve():
+    http.server.ThreadingHTTPServer.request_queue_size = 128  # several browsers connect at once
     httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Server, directory=os.path.dirname(HERE)))
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     return 'http://127.0.0.1:%d/dev/builder-dev.html' % httpd.server_port
@@ -48,7 +49,11 @@ class Part:
     def __init__(self, name, url):
         self.name, self.out, self.failed = name, [], 0
         self.page = Page(1000, 1100)
-        self.page.goto(url, "document.querySelector('.hf-form-card')")
+        try:
+            self.page.goto(url, "document.querySelector('.hf-form-card')")
+        except Exception:
+            self.page.close()
+            raise
         self.page.js("document.getElementById('dev-toolbar').style.display = 'none'")
         self.dev('Slow answers')
 
@@ -278,6 +283,7 @@ def together(t):
     t.eq('what is typed while YouTrack saves is not lost', [t.labels()[1], t.store()['forms']['support-request']['def']['fields'][1]['label'], 'Unsaved changes' in t.text('.hf-header')],
          ['First and last name of the customer', 'First and last name', True])
     p.until("/The link shows the new version/.test(document.querySelector('.hf-messages').innerText)", 20)
+    time.sleep(0.5)  # the page goes back to where it was before YouTrack's questions
     p.click('Save changes', 0.2)
     p.until("/All changes saved/.test(document.querySelector('.hf-header').innerText)")
     p.click('Share', 0.2)
