@@ -238,8 +238,12 @@ class Page:
             self.p.wait(8)
         except Exception:
             self.p.kill()
-        time.sleep(0.3)
-        shutil.rmtree(self.prof, ignore_errors=True)
+        # the last processes of the browser hold files for a moment longer
+        for _ in range(20):
+            time.sleep(0.2)
+            shutil.rmtree(self.prof, ignore_errors=True)
+            if not os.path.exists(self.prof):
+                break
 
     def __enter__(self):
         return self
