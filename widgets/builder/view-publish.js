@@ -43,7 +43,7 @@ const POLL_LIMIT_MS = 30000;
 const CAPTCHA_KEYS = 'Administration > Access Management > Auth Modules > Common Settings > CAPTCHA';
 
 /** An address that people outside the network cannot open: a name without a dot, a local domain, a private IP address. */
-export function isInternal(base) {
+function isInternal(base) {
   let host = '';
   try {
     host = new URL(base).hostname;

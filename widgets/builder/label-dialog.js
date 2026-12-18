@@ -62,7 +62,7 @@ export function labelFacts(app, form) {
  * What the choice means for the project. `brief`: for the page that makes the link. There, the choice itself says the main
  * thing in one line, so that the button stays in sight, and the rest opens on demand. The dialog says all of it.
  */
-export function labelCost(facts, brief = false) {
+function labelCost(facts, brief = false) {
   const names = facts.add.length ? h('ul', { class: 'hf-names' }, facts.add.map((name) => h('li', { text: name }))) : null;
   const points = [
     brief ? '' : 'Nobody sees these fields on tickets: the app empties them as soon as the answers are saved.',

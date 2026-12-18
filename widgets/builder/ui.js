@@ -30,7 +30,7 @@ export function uid(prefix = 'hf') {
   return prefix + '-' + sequence;
 }
 
-export function cls(...names) {
+function cls(...names) {
   return names.filter(Boolean).join(' ');
 }
 
@@ -232,7 +232,7 @@ export function selectField(opts) {
   return labeled(opts.label, select, opts);
 }
 
-export function fillSelect(select, options, value) {
+function fillSelect(select, options, value) {
   put(select, ...options.map((o) => (o.group
     ? h('optgroup', { label: o.group }, o.options.map(optionElement))
     : optionElement(o))));

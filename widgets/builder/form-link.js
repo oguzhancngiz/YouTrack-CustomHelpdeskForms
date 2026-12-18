@@ -26,7 +26,7 @@ const COPIED_MS = 2000;
 const APP_FILES = '/api/appResources/';
 
 /** The YouTrack that serves this builder, with its context path ('' in the development preview). */
-export function servedFrom() {
+function servedFrom() {
   const at = import.meta.url.indexOf(APP_FILES);
   return at > 0 ? import.meta.url.slice(0, at) : '';
 }

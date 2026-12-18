@@ -65,7 +65,7 @@ export function fieldMeta(ed, field) {
   return m;
 }
 
-export function projectFieldFor(ed, target) {
+function projectFieldFor(ed, target) {
   return findTargetField(ed.catalog.fields, target);
 }
 
@@ -200,7 +200,7 @@ function paletteGroup(title, hint, items) {
  * Everything that can be added to the form. What a form can have only once (a project field, the email address, file
  * upload) is left out while the form has it. Rendered again only when something in it changes.
  */
-export function renderPalette(ed) {
+function renderPalette(ed) {
   const box = document.getElementById('hf-palette-items');
   if (!box) return;
   const used = new Set(ed.draft.fields.map((f) => projectFieldFor(ed, f.target)).filter(Boolean).map((pf) => pf.id));
@@ -410,7 +410,7 @@ export function renderFieldList(ed, focusId) {
   ed.refreshErrors();
 }
 
-export function rerenderRow(ed, field, focusId) {
+function rerenderRow(ed, field, focusId) {
   const m = fieldMeta(ed, field);
   const old = document.getElementById(m.uid);
   const index = ed.draft.fields.indexOf(field);

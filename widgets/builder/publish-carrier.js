@@ -26,7 +26,7 @@ export const BLOCK_TYPES = {
   attachments: 'AttachmentsFeedbackBlock'
 };
 
-export const BLOCK_LABELS = { email: 'Email', summary: 'Summary', description: 'Description', attachments: 'Attachments' };
+const BLOCK_LABELS = { email: 'Email', summary: 'Summary', description: 'Description', attachments: 'Attachments' };
 
 /** Kinds of blocks that the online form still needs for the setup ticket. */
 export function missingBlocks(carrier) {

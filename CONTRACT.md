@@ -259,7 +259,9 @@ All user text via `textContent`.
 Several admins and several tabs: the store is read again at every change of the view and before a link is updated
 (`updateEntry`, `makeLabelFields`), so a tab that stayed open never puts an older version online. Writes to the store go
 one after the other (`write` in `api.js`), and so do updates of links (`inTurn` in `label-fields.js`); `updatesRunning`
-says whether a link may only look outdated.
+says whether a link may only look outdated. After a `409` a write is made again for the newest store (`send` in `api.js`);
+only the editor asks first, when the form itself is not the one that it was opened with. After a save the editor keeps its
+draft, so nothing that was typed meanwhile is lost.
 
 YouTrack asks the admin to approve the widget's changes at the top of the frame, in place of the app. `showQuestion` and, for
 several requests in a row, `holdQuestions` in `ui.js` bring that into view; `scrollTo` explains how a frame scrolls the

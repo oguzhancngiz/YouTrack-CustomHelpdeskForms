@@ -30,10 +30,10 @@ const CUSTOM_FIELD_FIELDS = 'id,$type,canBeEmpty,isPublic,emptyFieldText,visible
 const TAG_FIELDS = 'id,name,owner(login,name),visibleFor(name),' +
   'readSharingSettings(permittedGroups(name),permittedUsers(login))';
 
-export const CONFLICT_MESSAGE = 'Someone else changed the forms of this project in the meantime. ' +
+const CONFLICT_MESSAGE = 'Someone else changed the forms of this project in the meantime. ' +
   'The latest version is now loaded; check it and try again.';
 
-export class ApiError extends Error {
+class ApiError extends Error {
   constructor(message, details = {}) {
     super(message);
     this.name = 'ApiError';
@@ -122,7 +122,7 @@ function messageFor(status, data, error) {
   return 'The request failed. Check your connection and try again.';
 }
 
-export function toApiError(error) {
+function toApiError(error) {
   if (error instanceof ApiError) return error;
   // YouTrack: 'The POST request to "https://…/api/…" was declined by user'
   if (error && typeof error.message === 'string' && /\bdeclined\b/i.test(error.message)) return new ApiError('You declined a request.', { declined: true });
