@@ -484,7 +484,6 @@ export function mountPublish(app, params) {
   async function runSetup(getCarrier) {
     if (pub.busy) return;
     pub.busy = true;
-    pub.labels = labelsOn();
     pub.stopped = null;
     let release = () => {};
     try {
@@ -500,6 +499,11 @@ export function mountPublish(app, params) {
         return;
       }
       release = holdQuestions();
+      // only the store as it is now says which label fields other forms use
+      await app.api.loadStore();
+      pub.labels = labelsOn();
+      // the choice stays with the form, for a setup that goes on later
+      if (form().labels !== pub.labels) await app.api.write('form/labels', { key, labels: pub.labels });
       if (pub.labels && (!form().carrier.bound || isGone()) && !(await addFields(getCarrier))) return;
       if (pub.destroyed) return;
       const carrier = await getCarrier();
@@ -519,7 +523,6 @@ export function mountPublish(app, params) {
    * the admin stops, nothing is half done. False when not all of them could be added.
    */
   async function addFields(again) {
-    if (!form().labels) await app.api.write('form/labels', { key, labels: true });
     try {
       await inTurn(() => makeLabelFields(app, key, { onStep: (step) => progress(stepText(step)), stopped: () => pub.destroyed }));
       return true;
@@ -593,7 +596,6 @@ export function mountPublish(app, params) {
     }
     pub.former = null;
     try {
-      if (form().labels !== pub.labels) await app.api.write('form/labels', { key, labels: pub.labels });
       // a form from a backup can be paused: whoever publishes it wants requests
       if (!former && form().status === 'paused') await app.api.write('form/status', { key, status: 'live' });
       await updateEntry(app, key, { onStep: progress });

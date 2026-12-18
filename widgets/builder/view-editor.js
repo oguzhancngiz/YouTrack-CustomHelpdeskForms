@@ -142,7 +142,6 @@ export function mountEditor(app, params) {
           h('span', { class: 'hf-hint hf-shortcut', text: 'Ctrl+S saves' }))),
       aside));
 
-  ed.root = el;
   ed.changed = () => changed();
   ed.refreshErrors = () => {
     applyErrors(el, ed.errors, ed.draft);
@@ -477,7 +476,8 @@ export function mountEditor(app, params) {
     }
     if (warnings.length) {
       extra.push(h('p', { text: 'Some settings do not fit the project:' }),
-        h('ul', null, warnings.slice(0, 20).map((w) => h('li', { text: w.message }))));
+        h('ul', null, warnings.slice(0, 20).map((w) => h('li', null,
+          h('button', { type: 'button', class: 'hf-link', text: w.message, on: { click: () => focusPath(solvedAt(w)) } })))));
     }
     const line = h('p', { attrs: { role: 'status' }, text });
     const actions = h('div', { class: 'hf-row' });

@@ -15,7 +15,7 @@
  */
 /**
  * Editor: the Fields section. A palette with everything that can be added, and one row per field. A row shows the
- * field in short; it opens to its label, key, "Saved to", input, Required, options and details.
+ * field in short; it opens to its label, "Saved to", input, Required, options and details.
  *
  * `ed` is the editor state from view-editor.js:
  *   { app, draft, meta: WeakMap, catalog: { fields, tags, loading, error }, published, destroyed,

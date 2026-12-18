@@ -548,6 +548,13 @@ function run() {
   }
   ctlI.destroy();
 
+  var mountOne = newMount();
+  var oneFile = richConfig({});
+  oneFile.def.attachments.maxFiles = 1;
+  var ctlOne = hfRunForm(FormCore, oneFile, mountOne);
+  eq('i: one file', [q(mountOne.shadowRoot, '#hf-files').hasAttribute('multiple'), q(mountOne.shadowRoot, '#hf-files-help').textContent], [false, 'One file, up to 10 MB.']);
+  ctlOne.destroy();
+
   var mountJ = newMount();
   var ctlJ = hfRunForm(FormCore, richConfig({ base: 'javascript:alert(1)' }), mountJ);
   var before3 = window.__fetchLog.length;

@@ -248,7 +248,8 @@ export function updateEntry(app, key, options = {}) {
 async function bringUpToDate(app, key, { onStep = () => {} } = {}) {
   // another admin may have saved a newer version: the page must never go back to the one that this tab knows
   await app.api.loadStore();
-  if (!app.store.forms[key] || !app.store.forms[key].carrier.bound) return false;
+  if (!app.store.forms[key]) throw new Error('This form was deleted in the meantime.');
+  if (!app.store.forms[key].carrier.bound) return false;
   const online = async () => {
     const info = (await app.api.carriers()).find((c) => c.uuid === app.store.forms[key].carrier.uuid);
     if (!info) throw new Error('The online form of this form is no longer in the project. Open Share and create a new direct link.');

@@ -1393,6 +1393,10 @@ a.hf-btn:hover {
   overflow-wrap: anywhere;
 }
 
+.hf-chip .hf-hint {
+  color: inherit;
+}
+
 .hf-add-row {
   display: flex;
   flex-wrap: wrap;
@@ -1579,6 +1583,12 @@ a.hf-btn:hover {
   color: var(--ring-secondary-color);
   font-size: var(--ring-font-size-smaller);
   overflow-wrap: anywhere;
+}
+
+/* the muted color is too weak on the background of a row under the pointer */
+.hf-part > summary:hover > .hf-part-state,
+.hf-choice:hover .hf-hint {
+  color: var(--ring-text-color);
 }
 
 .hf-part-body {

@@ -319,8 +319,8 @@ function hfRunForm(Core, config, mount) {
     var att = def.attachments;
     files = newCtl('files', '#files', att.label || tx('files'), 'file', 'hf-files');
     var label = el('label', { 'class': 'hf-label', 'for': files.id, text: files.label });
-    var help = helpNode(files, tx('filesHint', { n: att.maxFiles }));
-    var input = el('input', { type: 'file', id: files.id, name: 'files', multiple: true, 'class': 'hf-file',
+    var help = helpNode(files, tx(att.maxFiles === 1 ? 'fileHint' : 'filesHint', { n: att.maxFiles }));
+    var input = el('input', { type: 'file', id: files.id, name: 'files', multiple: att.maxFiles > 1, 'class': 'hf-file',
       'data-hf': files.ref });
     files.controls.push(input);
     files.target = input;
@@ -992,7 +992,7 @@ function hfRunForm(Core, config, mount) {
       '.hf-input::placeholder{color:var(--_muted);opacity:1}',
       '.hf-input[aria-invalid="true"]{border-color:var(--_error);box-shadow:inset 0 0 0 1px var(--_error)}',
       '.hf-group{margin:0;padding:0;border:0;min-width:0}',
-      '.hf-group legend{padding:0}',
+      '.hf-group legend{max-width:100%;padding:0}',
       '.hf-option{display:flex;align-items:center;min-height:44px}',
       '.hf-option input{flex:none;width:22px;height:22px;margin:0 12px 0 0;accent-color:var(--_accent);cursor:pointer}',
       '.hf-option label{flex:1 1 auto;padding:10px 0;cursor:pointer}',
