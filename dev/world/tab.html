@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>One window of the builder (dev only, opened by world.js)</title>
+<link rel="stylesheet" href="../../widgets/builder/ring-variables.css">
+<link rel="stylesheet" href="../../widgets/builder/builder.css">
+<script>
+  // Timers run 40 times as fast, and so does the clock. The host is the one of the world around.
+  (() => {
+    const start = window.setTimeout.bind(window);
+    const stop = window.clearTimeout.bind(window);
+    const now = Date.now.bind(Date);
+    const opened = now();
+    window.timers = new Set();
+    window.setTimeout = (f, ms, ...args) => {
+      const id = start(() => { window.timers.delete(id); f(...args); }, Math.ceil((ms || 0) / 40));
+      if ((ms || 0) <= 2600) window.timers.add(id);
+      return id;
+    };
+    window.clearTimeout = (id) => { window.timers.delete(id); stop(id); };
+    Date.now = () => opened + (now() - opened) * 40;
+    const { World } = parent;
+    URL.createObjectURL = (blob) => { blob.text().then((text) => { World.download = text; }); return 'blob:x'; };
+    HTMLAnchorElement.prototype.click = function () {};
+    window.YTApp = { locale: 'en', entity: { id: '0-4', key: 'HELP', name: 'Helpdesk' }, register: async () => World.host };
+    window.fetch = (url, init) => World.submitFetch(url, init);
+    window.addEventListener('error', (e) => World.problems.push('error: ' + ((e.error && e.error.stack) || e.message)));
+    window.addEventListener('unhandledrejection', (e) => World.problems.push('unhandled: ' + ((e.reason && e.reason.stack) || e.reason)));
+  })();
+</script>
+<script src="../../widgets/builder/form-core.js"></script>
+<script src="../../widgets/builder/form-runtime.js"></script>
+<script type="module" src="../../widgets/builder/builder.js"></script>
+<base href="https://youtrack.example.com/api/appResources/dev/builder/">
+</head>
+<body><main id="app" class="hf-app"></main><div id="hf-live" class="hf-sr-only" aria-live="polite"></div></body>
+</html>

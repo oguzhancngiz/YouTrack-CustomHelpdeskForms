@@ -21,7 +21,7 @@
  */
 import { h, button, notice, openDialog, errorText } from './ui.js';
 import { findTargetField } from './model.js';
-import { labelPlan, requestCount, dateBoxes } from './label-fields.js';
+import { labelPlan, requestCount, dateBoxes, numberBoxes } from './label-fields.js';
 import { boxProblem } from './online-form.js';
 
 const FormCore = window.FormCore;
@@ -56,13 +56,19 @@ export function labelFacts(app, form) {
     all: plan.filter((item) => !item.own).length,
     requests: requestCount(plan, fields),
     without: rest.map((key) => FormCore.fieldByKey(form.def, key).label),
-    dates: dateBoxes(form, fields)
+    dates: dateBoxes(form, fields),
+    numbers: numberBoxes(form, fields)
   };
 }
 
 /** What an admin has to know about YouTrack's date box, or ''. `labels`: see dateBoxes. */
 export function dateWarning(labels) {
   return labels.length ? ' YouTrack\'s own date box can save ' + nameList(labels, 4) + ' one day too early or too late, depending on where and when people fill in the form.' : '';
+}
+
+/** The same for numbers (numberBoxes). */
+export function numberWarning(labels) {
+  return labels.length ? ' YouTrack\'s own number box does not check ' + nameList(labels, 4) + ' like this app: it reads 1.500 as 1.5, and it saves whole numbers above 2147483647 as other numbers.' : '';
 }
 
 /**
@@ -127,7 +133,7 @@ export function labelChoice({ form, facts, fields, only, onChange }) {
   const n = facts ? facts.without.length : 0;
   const without = n ? ' ' + nameList(facts.without, 4) + (n === 1 ? ' has no box of its' : ' have no box of their') + ' own there: people write ' +
     (n === 1 ? 'this answer' : 'these answers') + ' into the description box.' : '';
-  const dates = facts ? dateWarning(facts.dates) : '';
+  const dates = facts ? dateWarning(facts.dates) + numberWarning(facts.numbers) : '';
   return h('fieldset', { class: 'hf-choice-list hf-looks' },
     h('legend', { class: 'hf-label', text: 'What people see on the direct link' }),
     option(true, 'Only my labels', !facts ? 'No other names.' : facts.add.length

@@ -97,6 +97,10 @@ function login(ctx) {
   }
 }
 
+// The widget shows at most 400 characters of it. Another tab, because leaving the editor would give up what is not saved.
+const TOO_LARGE = { error: 'tooLarge', message: 'The forms of this project take too much room to store, most of it for earlier versions. Keep this page open. ' +
+  'In another tab, open Share > Advanced of a form with many earlier versions and choose "Accept only the latest version". Then try again here.' };
+
 /**
  * Runs a store change: checks the permission and the revision, calls `change(store, req)`, writes the store.
  * `change` returns nothing to finish normally, { extra } to add fields to the answer, or { code, body } to answer
@@ -110,7 +114,7 @@ function mutate(ctx, change) {
   const result = change(store, req) || {};
   if (result.code) return send(ctx, result.code, result.body);
   if (!writeStore(ctx.project, store)) {
-    return send(ctx, 400, { error: 'tooLarge', message: 'The forms of this project are too large to store. Remove a form or some fields.' });
+    return send(ctx, 400, TOO_LARGE);
   }
   const answer = { store: store };
   Object.keys(result.extra || {}).forEach((name) => { answer[name] = result.extra[name]; });
@@ -177,21 +181,35 @@ function applyDefinition(form, def, last) {
  * same question (label) or the target is the same thing under another name: a row can also be used for a new question.
  */
 function retargetHistory(form, previous, def) {
+  // all moves first: the newest version in the history shares its objects with `previous`, and two questions may trade places
+  const moves = [];
   previous.fields.forEach((old) => {
     const next = def.fields.filter((f) => f.key === old.key)[0];
-    const from = old.target; // the newest version in the history shares its objects with `previous`
+    const from = old.target;
     if (!next || !from || !next.target || from.kind !== next.target.kind) return;
     if ((from.kind !== 'field' && from.kind !== 'tag') || sameDefinition(from, next.target)) return;
     const sameThing = from.kind === 'tag' ? from.tag.name === next.target.tag.name
       : from.id !== NO_FIELD_ID && from.id === next.target.id;
-    form.history.forEach((h) => {
-      const field = h.def.fields.filter((f) => f.key === old.key)[0];
-      if (!field || !sameDefinition(field.target, from) || !core.inputFits(field.input, next.target)) return;
-      if (!sameThing && field.label !== next.label) return;
-      const taken = from.kind === 'field' && h.def.fields.some((f) => f !== field && f.target &&
-        f.target.kind === 'field' && f.target.name.toLowerCase() === next.target.name.toLowerCase());
-      if (!taken) field.target = next.target;
+    moves.push({ key: old.key, from: from, next: next, sameThing: sameThing });
+  });
+  form.history.forEach((h) => {
+    let open = [];
+    moves.forEach((m) => {
+      const field = h.def.fields.filter((f) => f.key === m.key)[0];
+      if (!field || !sameDefinition(field.target, m.from) || !core.inputFits(field.input, m.next.target)) return;
+      if (!m.sameThing && field.label !== m.next.label) return;
+      open.push({ field: field, target: m.next.target });
     });
+    // not into a custom field that another question of this version keeps
+    const targetOf = (f) => (open.filter((o) => o.field === f)[0] || f).target;
+    for (let count = -1; count !== open.length;) {
+      count = open.length;
+      open = open.filter((o) => o.target.kind !== 'field' || !h.def.fields.some((f) => {
+        const t = f === o.field ? null : targetOf(f);
+        return !!t && t.kind === 'field' && t.name.toLowerCase() === o.target.name.toLowerCase();
+      }));
+    }
+    open.forEach((o) => { o.field.target = o.target; });
   });
 }
 
@@ -327,11 +345,43 @@ function sameDefinition(a, b) {
 
 // ------------------------------------------------------------------ handlers
 
+/** The names of the project's custom fields. YouTrack's REST API leaves out the private ones for admins who may not see them. */
+function fieldNames(project) {
+  const names = [];
+  try {
+    project.fields.forEach((field) => { names.push(String(field.name)); });
+  } catch (e) {
+    // the builder then trusts the list of YouTrack
+  }
+  return names;
+}
+
+const MAX_OWNERS = 200;
+
+/** Whose tags the forms name, { [tag code]: login }: two people can have tags with the same name. */
+function tagOwners(store) {
+  const owners = {};
+  Object.keys(store.forms).forEach((key) => tagRefs(store.forms[key].def).forEach((t) => {
+    if (Object.prototype.hasOwnProperty.call(owners, t.ref.key) || Object.keys(owners).length >= MAX_OWNERS) return;
+    owners[t.ref.key] = '';
+    try {
+      const tag = entities.Tag.findByExtensionProperties({ hfTag: t.ref.key }).first();
+      if (tag && tag.owner) owners[t.ref.key] = String(tag.owner.login || '');
+    } catch (e) {
+      // unknown: the builder goes by the name
+    }
+  }));
+  return owners;
+}
+
 function getStore(ctx) {
   if (!canUpdate(ctx)) return send(ctx, 403, { error: 'forbidden' });
+  const store = readStore(ctx.project);
   return send(ctx, 200, {
-    store: readStore(ctx.project),
+    store: store,
     now: Date.now(),
+    fields: fieldNames(ctx.project),
+    tagOwners: tagOwners(store),
     project: { key: ctx.project.key, name: ctx.project.name }
   });
 }
@@ -411,6 +461,7 @@ function retireHistory(ctx) {
       return { code: 400, body: { error: 'invalid', message: 'The direct link still shows version ' + form.carrier.page.rev + '. Update it first, or it would stop working.' } };
     }
     form.history = [];
+    letGo(form.carrier);
     form.carrier.other = null;
     return null;
   });
@@ -443,7 +494,7 @@ function prepareCarrier(ctx) {
   }
   nonce = core.randomId(24);
   store.pending[form.key] = { nonce: nonce, expires: Date.now() + SETUP_MINUTES * 60000 };
-  if (!writeStore(ctx.project, store)) return send(ctx, 400, { error: 'tooLarge' });
+  if (!writeStore(ctx.project, store)) return send(ctx, 400, TOO_LARGE);
   return send(ctx, 200, { store: store, nonce: nonce });
 }
 
@@ -477,6 +528,22 @@ function forgetSetup(ctx) {
 // A page that a customer opened before an update is sent within a day. Later, its record would only confuse the rule.
 const OPEN_PAGE_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * `carrier.other` makes way for another page. Its label fields keep their question (`past`) while people may have that page
+ * open: with another name, what they type would be saved under the new one.
+ */
+function letGo(carrier) {
+  const now = Date.now();
+  const past = carrier.past;
+  Object.keys(past).forEach((id) => { if (past[id] <= now) delete past[id]; });
+  if (!carrier.other) return;
+  const until = carrier.other.until || now + OPEN_PAGE_MS;
+  Object.keys(carrier.other.fields).forEach((key) => {
+    const id = carrier.other.fields[key].id;
+    past[id] = Math.max(past[id] || 0, until);
+  });
+}
+
 function setPage(ctx) {
   const stampOf = (name) => {
     const field = ctx.project.findFieldByName(name);
@@ -505,11 +572,34 @@ function setPage(ctx) {
     delete page.next;
     delete page.until;
     if (req.next === true) {
+      letGo(form.carrier);
       form.carrier.other = Object.assign({}, page, { next: true });
     } else if (!sameDefinition(page, form.carrier.page)) {
+      letGo(form.carrier);
       form.carrier.other = form.carrier.page && Object.assign({}, form.carrier.page, { until: Date.now() + OPEN_PAGE_MS });
       form.carrier.page = page;
     }
+    // From now on the page keeps its fields. Other claims stay: in another window, the question to the admin may still be open.
+    if (req.next !== true) labels.forEach((label) => { delete store.claims[label.id]; });
+    return null;
+  });
+}
+
+const CLAIM_MS = 60 * 60 * 1000;
+
+/**
+ * Reserves label fields that the builder is about to give another name, until the page shows them: YouTrack may wait for the
+ * admin's answer for minutes, and no other update may take the fields meanwhile. Not a part of the form: the answer counts even
+ * when the form is deleted or gets another link.
+ */
+function claimFields(ctx) {
+  return mutate(ctx, (store, req) => {
+    const form = formOf(store, req.key);
+    if (!form) return notFound();
+    const now = Date.now();
+    const { claims } = store;
+    Object.keys(claims).forEach((id) => { if (claims[id] <= now) delete claims[id]; });
+    (Array.isArray(req.ids) ? req.ids : []).slice(0, 100).forEach((id) => { if (typeof id === 'string' && core.ENTITY_ID_RE.test(id)) claims[id] = now + CLAIM_MS; });
     return null;
   });
 }
@@ -524,16 +614,20 @@ function setLabels(ctx) {
   });
 }
 
+/** The tags of a definition with their places: [{ path, ref }]. */
+function tagRefs(def) {
+  return def.fields.map((f, i) => ({ path: 'fields.' + i + '.target', ref: f.target && f.target.kind === 'tag' ? f.target.tag : null }))
+    .concat(def.presets.tags.map((ref, i) => ({ path: 'presets.tags.' + i, ref: ref }))).filter((t) => t.ref);
+}
+
 /**
  * The tags of a definition that the admin may not add to tickets and that the form did not have before: [{ path, ref }].
  * The builder stamps only tags that the admin may use (stampTag), so these codes come from a request or a file made by hand.
  * `byName`: also those whose code belongs to a tag with another name.
  */
 function foreignTags(ctx, def, form, byName) {
-  const refs = (d) => d.fields.map((f, i) => ({ path: 'fields.' + i + '.target', ref: f.target && f.target.kind === 'tag' ? f.target.tag : null }))
-    .concat(d.presets.tags.map((ref, i) => ({ path: 'presets.tags.' + i, ref: ref }))).filter((t) => t.ref);
-  const known = form ? refs(form.def).map((t) => t.ref.key + ' ' + t.ref.name) : [];
-  return refs(def).filter((t) => {
+  const known = form ? tagRefs(form.def).map((t) => t.ref.key + ' ' + t.ref.name) : [];
+  return tagRefs(def).filter((t) => {
     if (known.indexOf(t.ref.key + ' ' + t.ref.name) >= 0) return false;
     try {
       const tag = entities.Tag.findByExtensionProperties({ hfTag: t.ref.key }).first();
@@ -656,8 +750,9 @@ function importForms(ctx) {
       norm.errors.filter((e) => !e.soft).forEach((e) => errors.push({ path: key + '.' + e.path, code: e.code, message: (norm.def.title || key) + ': ' + e.message }));
       const origins = cleanOrigins(item.origins);
       (origins.errors || []).forEach((e) => errors.push({ path: key + '.' + e.path, code: e.code, message: e.message }));
-      // revision (and, when asked for, older revisions) from the backup, so that pages with the exported code keep working
-      const rev = Math.max(1, Math.min(1e9, Math.floor(Number(item.rev) || 1)));
+      // revision (and, when asked for, older revisions) from the backup, so that pages with the exported code keep working;
+      // far from the end of the range (normalizeStore), where every later version would get the same number
+      const rev = Math.max(1, Math.min(1e6, Math.floor(Number(item.rev) || 1)));
       const history = keepHistory ? importedHistory(item.history, rev) : [];
       ready.push({ key: key, def: withoutFieldIds(norm.def), soft: soft, rev: rev, history: history, status: item.status === 'paused' ? 'paused' : 'live', origins: origins.origins || [] });
     });
@@ -665,6 +760,7 @@ function importForms(ctx) {
     if (total > core.LIMITS.forms) errors.push({ path: 'forms', code: 'tooMany', message: 'A project can have at most ' + core.LIMITS.forms + ' forms.' });
     if (errors.length) return { code: 400, body: { error: 'invalid', errors: errors.slice(0, 100) } };
     const warnings = [];
+    const dropped = [];
     ready.forEach((item) => {
       const form = formOf(store, item.key);
       // A backup file only names a tag by its code. A code of another tag, or of one that this admin may not use, is dropped.
@@ -676,7 +772,8 @@ function importForms(ctx) {
       });
       if (form) {
         // whether it is paused and its websites are not part of what a file may change
-        applyDefinition(form, item.def, store.last[form.key]);
+        const revs = applyDefinition(form, item.def, store.last[form.key]);
+        if (revs.length) dropped.push({ title: item.def.title, revs: revs });
         form.updatedAt = Date.now();
         form.updatedBy = login(ctx);
       } else {
@@ -690,7 +787,7 @@ function importForms(ctx) {
         warnings.push({ path: item.key + '.' + w.path, code: w.code, message: (item.def.title || item.key) + ': ' + w.message });
       });
     });
-    return { extra: { warnings: warnings.slice(0, 100) } };
+    return { extra: { warnings: warnings.slice(0, 100), dropped: dropped } };
   });
 }
 
@@ -710,6 +807,7 @@ exports.httpHandler = {
     endpoint('POST', 'carrier/forget-setup', forgetSetup),
     endpoint('POST', 'carrier/page', setPage),
     endpoint('POST', 'form/labels', setLabels),
+    endpoint('POST', 'form/claim', claimFields),
     endpoint('POST', 'tag/stamp', stampTag),
     endpoint('POST', 'import', importForms)
   ]

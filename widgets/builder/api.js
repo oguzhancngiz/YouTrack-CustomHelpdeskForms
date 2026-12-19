@@ -235,6 +235,10 @@ function createdId(res) {
 export function createApi({ host, project, getStore, setStore }) {
   // the names of all custom fields of the project, from the last projectFields()
   let fieldNames = [];
+  // those that the backend sees: YouTrack may hide private ones from this admin
+  let allNames = [];
+  // whose tags the forms name: { [tag code]: login }
+  const owners = Object.create(null);
   const feedbackPath = () => 'admin/projects/' + encodeURIComponent(project.id) + '/plugins/helpDeskSettings/feedbackForms';
 
   async function backend(path, opts = {}) {
@@ -266,7 +270,10 @@ export function createApi({ host, project, getStore, setStore }) {
   async function loadStore() {
     const res = await backend('store');
     if (!res || typeof res !== 'object' || !res.store) throw new ApiError('The app answered without the list of forms.');
-    setStore(res.store);
+    // an answer that was on its way while a change was stored is older than what is here
+    if (!(Number(res.store.rev) < getStore().rev)) setStore(res.store);
+    if (Array.isArray(res.fields)) allNames = res.fields.map(String);
+    Object.assign(owners, res.tagOwners);
     return res;
   }
 
@@ -333,8 +340,12 @@ export function createApi({ host, project, getStore, setStore }) {
       if (!res || !FormCore.STAMP_RE.test(String(res.key || ''))) {
         throw new ApiError('The tag "' + tag.name + '" could not be prepared for the form.');
       }
+      owners[res.key] = tag.ownerLogin;
       return { key: String(res.key), name: String(res.name || tag.name) };
     },
+
+    /** Whose tag a stored one ({ key, name }) is, or '' when nobody knows. */
+    tagOwner: (ref) => owners[ref.key] || '',
 
     /** The custom fields a form can fill. Fields that the SLA policies set are left out: they overwrite any value. */
     async projectFields() {
@@ -342,9 +353,18 @@ export function createApi({ host, project, getStore, setStore }) {
         query: { fields: CUSTOM_FIELD_FIELDS, $top: -1 }
       });
       fieldNames = (Array.isArray(list) ? list : []).map((raw) => String((raw && raw.field && raw.field.name) || ''));
-      return (Array.isArray(list) ? list : []).map(normalizeProjectField)
+      const seen = (Array.isArray(list) ? list : []).map(normalizeProjectField)
         .filter((f) => f.id && f.name && Object.prototype.hasOwnProperty.call(FormCore.FIELD_TYPE_INPUTS, f.type) &&
           !FormCore.isSlaField(f));
+      // names of fields that are there, although YouTrack does not show them to this admin
+      const unseen = () => allNames.filter((name) => fieldNames.indexOf(name) < 0);
+      if (unseen().length) {
+        // or they were removed or renamed since the store was read
+        const now = await backend('store').catch(() => null);
+        if (now && Array.isArray(now.fields)) allNames = now.fields.map(String);
+      }
+      seen.unseen = unseen();
+      return seen;
     },
 
     projectFieldNames: () => fieldNames,

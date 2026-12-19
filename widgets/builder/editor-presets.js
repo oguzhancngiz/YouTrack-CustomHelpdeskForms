@@ -20,7 +20,7 @@
 import {
   h, button, iconButton, notice, textField, selectField, labeled, errorSlot, announce, uid, keepFocus, withBusy, errorText, put
 } from './ui.js';
-import { typeLabel, isBundleType, isMultiType, findTargetField, lostField, archivedNames, conditionText } from './model.js';
+import { typeLabel, isBundleType, isMultiType, findTargetField, findTag, lostField, archivedNames, conditionText } from './model.js';
 import { savingFields } from './label-fields.js';
 
 const FormCore = window.FormCore;
@@ -47,8 +47,8 @@ function projectField(ed, target) {
   return findTargetField(ed.catalog.fields, target);
 }
 
-function catalogTag(ed, name) {
-  return (ed.catalog.tags || []).find((t) => t.name === name) || null;
+function catalogTag(ed, ref) {
+  return findTag(ref, ed.catalog.tags, ed.app.api.tagOwner);
 }
 
 function sectionMessage(id, kind, text) {
@@ -281,7 +281,7 @@ function renderTags(ed) {
   if (!box) return;
   const refs = ed.draft.presets.tags;
   const chips = refs.map((ref, index) => {
-    const tag = catalogTag(ed, ref.name);
+    const tag = catalogTag(ed, ref);
     return h('li', { class: 'hf-chip' },
       h('span', { text: ref.name }),
       tag && tag.ownerOnly ? h('span', { class: 'hf-hint', text: ' · visible only to ' + (tag.ownerName || 'its owner') }) : null,
@@ -297,7 +297,7 @@ function renderTags(ed) {
         }
       }));
   });
-  const ownerOnly = refs.map((ref) => catalogTag(ed, ref.name)).filter((t) => t && t.ownerOnly);
+  const ownerOnly = refs.map((ref) => catalogTag(ed, ref)).filter((t) => t && t.ownerOnly);
   put(box, 
     chips.length ? h('ul', { class: 'hf-chips', attrs: { 'aria-label': 'Tags always added' } }, chips) : null,
     ownerOnly.length
@@ -311,8 +311,8 @@ function addTagRow(ed) {
   if (!ed.catalog.tags) {
     return h('p', { class: 'hf-hint', text: ed.catalog.loading ? 'Loading the tags…' : 'The tags are not available.' });
   }
-  const used = new Set(ed.draft.presets.tags.map((t) => t.name));
-  const free = ed.catalog.tags.filter((t) => !used.has(t.name));
+  const used = ed.draft.presets.tags.map((ref) => catalogTag(ed, ref));
+  const free = ed.catalog.tags.filter((t) => used.indexOf(t) < 0);
   if (!free.length) return h('p', { class: 'hf-hint', text: 'There are no other tags to add. Create tags in YouTrack first.' });
   const select = h('select', { id: 'hf-tag-add-select', class: 'hf-select' },
     h('option', { value: '', text: 'Choose a tag…' }),
@@ -332,7 +332,9 @@ function addTagRow(ed) {
         return;
       }
       try {
-        const ref = await ed.stampTag(tag);
+        ed.adding = ed.stampTag(tag);
+        const ref = await ed.adding;
+        if (ed.destroyed) return;
         if (!ed.draft.presets.tags.some((t) => t.key === ref.key)) ed.draft.presets.tags.push(ref);
         sectionMessage('hf-tags-message', 'info', '');
         renderPresets(ed);
@@ -340,7 +342,9 @@ function addTagRow(ed) {
         announce('Tag "' + ref.name + '" added.');
         ed.changed();
       } catch (e) {
-        sectionMessage('hf-tags-message', 'error', errorText(e));
+        if (!ed.destroyed) sectionMessage('hf-tags-message', 'error', errorText(e));
+      } finally {
+        ed.adding = null;
       }
     })
   });

@@ -83,29 +83,61 @@ function alwaysFilled(form, name) {
  *   'private'   the page would show the name and all values of a private field to everyone
  *   'required'  the project does not want it empty, but the form (or an older version that websites may still use)
  *               lets it empty: once the field is in the online form, YouTrack refuses such requests (verified)
+ *   'condition' the project shows the field only for some values of another one, and that one has no box on the page:
+ *               YouTrack then never shows the box
+ * `seen`: the fields that led here, for conditions that point at each other.
  */
-export function boxProblem(form, field, fields) {
+export function boxProblem(form, field, fields, seen = []) {
   const pf = findTargetField(fields, field.target);
   if (!pf || !FormCore.inputFits(field.input, { kind: 'field', type: pf.type })) return 'missing';
   if (!pf.isPublic) return 'private';
-  return pf.required && !alwaysFilled(form, pf.name) ? 'required' : '';
+  if (pf.required && !alwaysFilled(form, pf.name)) return 'required';
+  return pf.condition && !hasBox(form, pf.condition.field, fields, seen.concat(pf.name)) ? 'condition' : '';
+}
+
+/** Whether the custom field `name` has a box of its own on YouTrack's page. */
+function hasBox(form, name, fields, seen) {
+  return seen.indexOf(name) < 0 && form.def.fields.some((f) => f.target && f.target.kind === 'field' && f.target.name === name &&
+    !boxProblem(form, f, fields, seen));
 }
 
 /** The labels of the questions that YouTrack's page shows with its own date box, which can be a day off (see LABEL_TYPES). */
-export function dateBoxes(form, fields) {
-  return FormCore.pagePlan(form.def, (field) => !boxProblem(form, field, fields)).boxes
-    .map((key) => FormCore.fieldByKey(form.def, key)).filter((field) => field.input === 'date').map((field) => field.label);
+export const dateBoxes = (form, fields) => ownBoxes(form, fields, ['date']);
+
+/** The same for numbers: YouTrack's box reads "1.500" as 1.5, and a whole number above 32 bits becomes another one. */
+export const numberBoxes = (form, fields) => ownBoxes(form, fields, ['number', 'integer']);
+
+function ownBoxes(form, fields, inputs) {
+  return FormCore.pagePlan(form.def, (field) => !boxProblem(form, field, fields)).boxes.map((key) => FormCore.fieldByKey(form.def, key))
+    .filter((field) => inputs.indexOf(field.input) >= 0 && field.target.kind === 'field').map((field) => field.label);
 }
 
 /** The ids of the fields that the pages of the forms use; `except`: the key of a form that does not count. */
 function usedFields(store, except) {
   const used = new Set();
   Object.keys(store.forms).forEach((key) => {
-    const { page, other } = store.forms[key].carrier;
+    if (key === except) return;
+    const { page, other, past } = store.forms[key].carrier;
     // `other`: the page that an update is about to show, or the one before, which customers may still have open
-    if (key !== except) [page, other].filter(Boolean).forEach((record) => Object.keys(record.fields).forEach((k) => used.add(record.fields[k].id)));
+    [page, other].filter(Boolean).forEach((record) => Object.keys(record.fields).forEach((k) => used.add(record.fields[k].id)));
+    Object.keys(past || {}).forEach((id) => { if (past[id] > Date.now()) used.add(id); }); // pages before that
   });
   return used;
+}
+
+// The claims of this window, { [field id]: until when } as in the store. The same form may be open in another window, with
+// other questions.
+const ownClaims = new Map();
+
+/**
+ * The label fields that updates in other windows are about to give another name. Not those on a page of `form`: there, only
+ * "*", the choices and the placeholder change (labelPlan).
+ */
+export function claimedElsewhere(store, form) {
+  const { page, other } = form.carrier;
+  const shown = new Set([page, other].filter(Boolean).flatMap((record) => Object.values(record.fields).map((field) => field.id)));
+  const claims = store.claims || {};
+  return new Set(Object.keys(claims).filter((id) => claims[id] > Date.now() && ownClaims.get(id) !== claims[id] && !shown.has(id)));
 }
 
 /** Whether the app made this custom field. A field of the customer may have a similar name ("Size (DHL form label)"). */
@@ -121,7 +153,7 @@ export function savingFields(store, fields) {
  * What the label fields of a form need. Returns one entry per form field except the reporter's address:
  *   { field, own }                       its own box is fine as it is
  *   { field, spec, pf }                  the label field `pf` is fine
- *   { field, spec, pf, change: true }    `pf` must be changed to look like `spec`
+ *   { field, spec, pf, change: true, unused }    `pf` must be changed to look like `spec`; `unused`: no page shows it
  *   { field, spec, create: true }        a new custom field is needed
  * A field that another form or another project uses is never changed. `fields`: the custom fields of the project.
  */
@@ -129,8 +161,9 @@ export function labelPlan(store, form, fields) {
   const everywhere = usedFields(store);
   const elsewhere = usedFields(store, form.key);
   const before = Object.assign({}, form.carrier.other && form.carrier.other.fields, form.carrier.page && form.carrier.page.fields);
+  const claimed = claimedElsewhere(store, form);
   // YouTrack's page shows a field with a condition only next to the field that the condition is about
-  const free = new Set(fields.filter((pf) => (everywhere.has(pf.id) || isLabelField(pf)) && !pf.condition));
+  const free = new Set(fields.filter((pf) => (everywhere.has(pf.id) || isLabelField(pf)) && !pf.condition && !claimed.has(pf.id)));
   const plan = form.def.fields.filter((f) => !f.target || f.target.kind !== 'email').map((field) => {
     const own = ownBox(field, fields);
     // the page has no box for a field that older versions on websites leave empty (boxProblem)
@@ -140,19 +173,19 @@ export function labelPlan(store, form, fields) {
   const isLast = (item, pf) => !!before[item.field.key] && before[item.field.key].id === pf.id;
   const sameQuestion = (item, pf) => pf.title === item.field.label || pf.title === item.field.label + '*';
   const mayChange = (item, pf) => pf.type === item.spec.type && !elsewhere.has(pf.id) && !pf.shared;
-  const round = (fits, change) => plan.filter((item) => item.spec && !item.pf).forEach((item) => {
+  const round = (fits, { change = false, unused = false } = {}) => plan.filter((item) => item.spec && !item.pf).forEach((item) => {
     const pf = Array.from(free).find((x) => fits(item, x));
     if (!pf) return;
     free.delete(pf);
     item.pf = pf;
-    if (change) item.change = true;
+    if (change) Object.assign(item, { change, unused });
   });
   // first every question keeps its own field, then others that fit are used, and only then one is changed
-  round((item, pf) => isLast(item, pf) && looksLike(pf, item.spec), false);
-  round((item, pf) => looksLike(pf, item.spec), false);
+  round((item, pf) => isLast(item, pf) && looksLike(pf, item.spec));
+  round((item, pf) => looksLike(pf, item.spec));
   // A field on a page keeps its question: what people typed there, and the pages they have open, belong to the old words.
-  round((item, pf) => isLast(item, pf) && sameQuestion(item, pf) && mayChange(item, pf), true);
-  round((item, pf) => !everywhere.has(pf.id) && mayChange(item, pf), true);
+  round((item, pf) => isLast(item, pf) && sameQuestion(item, pf) && mayChange(item, pf), { change: true });
+  round((item, pf) => !everywhere.has(pf.id) && mayChange(item, pf), { change: true, unused: true });
   plan.forEach((item) => { if (item.spec && !item.pf) item.create = true; });
   return plan;
 }
@@ -249,7 +282,8 @@ async function createLabelField(api, item, all, taken, group) {
   const { spec } = item;
   const names = fieldNames(item.field.label, api.project.key);
   if (all.some((f) => names.indexOf(f.name) >= 0 && f.projects.indexOf(api.project.id) >= 0 && !taken.inProject.has(f.name.toLowerCase()))) throw hiddenFieldsError();
-  const leftover = all.find((f) => !f.projects.length && f.type === spec.type && f.title === spec.title && names.indexOf(f.name) >= 0);
+  const leftover = all.find((f) => !f.projects.length && f.type === spec.type && f.title === spec.title && names.indexOf(f.name) >= 0 &&
+    !taken.inProject.has(f.name.toLowerCase()));
   if (leftover) all.splice(all.indexOf(leftover), 1); // not for a second question with the same label
   const proto = leftover || await withFreeName(names, taken.names, async (name) => ({ name, id: await api.createField(name, spec.title, spec.type) }));
   if (!spareSets.has(api)) spareSets.set(api, new Map());
@@ -281,6 +315,26 @@ async function changeLabelField(api, item, taken, group) {
 }
 
 /**
+ * Reserves a label field for this form before YouTrack is asked to change it: the request may wait for the admin's answer for
+ * minutes. False when another form, or another window, uses the field by now.
+ */
+async function claimField(app, key, { pf: { id }, unused }) {
+  const taken = {};
+  try {
+    await app.api.write('form/claim', () => {
+      // another window of this form may have put a field that no page used on its page
+      if (usedFields(app.store, unused ? undefined : key).has(id) || claimedElsewhere(app.store, app.api.stored(key)).has(id)) throw taken;
+      return { key, ids: [id] };
+    });
+    ownClaims.set(id, (app.store.claims || {})[id]);
+    return true;
+  } catch (e) {
+    if (e === taken) return false;
+    throw e;
+  }
+}
+
+/**
  * Makes and changes the label fields that the form needs, one after the other: YouTrack may ask the admin to approve every
  * request, and after a refused one the next try goes on where this one stopped. `onStep` reports the progress:
  * { done, of } while fields are added, { title } when one is changed. Returns how many fields it made or changed.
@@ -295,7 +349,7 @@ export async function makeLabelFields(app, key, { onStep = () => {}, stopped = (
   if (!work.length) return 0;
   const all = await api.allFields();
   const inProject = new Set(api.projectFieldNames().map((name) => name.toLowerCase()));
-  const taken = { inProject, names: new Set(all.map((f) => f.name.toLowerCase()).concat(Array.from(inProject))) };
+  const names = { inProject, names: new Set(all.map((f) => f.name.toLowerCase()).concat(Array.from(inProject))) };
   const of = work.filter((item) => item.create).length;
   let done = 0;
   if (of) onStep({ done, of });
@@ -305,10 +359,11 @@ export async function makeLabelFields(app, key, { onStep = () => {}, stopped = (
       if (stopped()) break;
       if (item.change) {
         onStep({ title: item.spec.title });
-        await changeLabelField(api, item, taken, group);
+        // when another form took the field, the caller makes a new plan
+        if (await claimField(app, key, item)) await changeLabelField(api, item, names, group);
       } else {
         onStep({ done, of });
-        const id = await createLabelField(api, item, all, taken, group);
+        const id = await createLabelField(api, item, all, names, group);
         done += 1;
         // without the right to read private fields the app would not find its fields again
         if (done === 1 && !(await api.projectFields()).some((pf) => pf.id === id)) throw hiddenFieldsError();

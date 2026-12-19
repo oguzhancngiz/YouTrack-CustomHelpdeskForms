@@ -28,7 +28,7 @@ import {
 } from './ui.js';
 import {
   INPUT_LABELS, KIND_LABELS, inputLabel, typeLabel, isOptionInput, isTextInput, usesPlaceholder, allowedInputs,
-  targetLabel, targetValue, savedText, ownMessage, findTargetField, lostField, keyFromLabel, uniqueKey,
+  targetLabel, targetValue, findTag, savedText, ownMessage, findTargetField, lostField, keyFromLabel, uniqueKey,
   namesOutside, archivedNames, quoted, conditionText, writtenIn
 } from './model.js';
 import { boxProblem, emailLabelPlace } from './online-form.js';
@@ -71,7 +71,7 @@ function projectFieldFor(ed, target) {
 
 function catalogTag(ed, ref) {
   if (!ref || !ed.catalog.tags) return null;
-  return ed.catalog.tags.find((t) => t.name === ref.name) || null;
+  return findTag(ref, ed.catalog.tags, ed.app.api.tagOwner);
 }
 
 function takenKeys(ed, except) {
@@ -645,7 +645,7 @@ function targetOptions(ed, field) {
     value: 'tag:' + t.id,
     label: 'Add tag when checked: ' + t.name + (t.ownerOnly ? ' (visible only to ' + (t.ownerName || 'its owner') + ')' : '')
   }));
-  if (target && target.kind === 'tag' && targetValue(target, tags) === 'tag-current') {
+  if (target && target.kind === 'tag' && targetValue(target, tags, null, ed.app.api.tagOwner) === 'tag-current') {
     tagOptions.push({ value: 'tag-current', label: 'Add tag when checked: ' + target.tag.name });
   }
   if (tagOptions.length) options.push({ group: 'Tags', options: tagOptions });
@@ -698,7 +698,7 @@ function targetControl(ed, field, m, p) {
     id: m.uid + '-target',
     label: 'Saved to',
     options: targetOptions(ed, field),
-    value: m.pending ? m.pending.value : targetValue(field.target, ed.catalog.tags, ed.catalog.fields),
+    value: m.pending ? m.pending.value : targetValue(field.target, ed.catalog.tags, ed.catalog.fields, ed.app.api.tagOwner),
     path: p + '.target',
     onChange: (value) => changeTarget(ed, field, value)
   });

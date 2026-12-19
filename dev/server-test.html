@@ -390,6 +390,19 @@
   eq('added boxes: in the language of the ticket', addedPage({ s: 'Drucker', d: '', def: Object.assign({}, define([]), { locale: 'de' }) })[1], '**Zusammenfassung:** Drucker');
   eq('added boxes: a web address stays whole', addedPage({ s: 'see https://x.com/my_file_2', d: '' })[1], '**Summary:** see <https://x.com/my_file_2>');
 
+  // ---- 1.6.3: what an audit found
+  const typedSummary = (input, value, locale, more) => { const r = page({ def: C.normalizeDefinition({ title: 'T', locale, fields: [EMAIL, Object.assign({ key: 's', label: 'S', input, required: true, target: { kind: 'summary' } }, more)] }).def, s: value }); return r.s || r.replace('REFUSED ', ''); };
+  eq('page: numbers and dates in the Summary box are read as people type them', [typedSummary('number', '1.500', 'de'), typedSummary('number', '12,5', 'tr'), typedSummary('date', '24.12.2026', 'de'), typedSummary('number', '2.5', 'en'), typedSummary('number', '1.500', 'auto').slice(0, 2)],
+    ['1500', '12,5', '24.12.2026', '2.5', 'S:']);
+  const about = { options: ['A problem with the delivery', 'Question about a product'] };
+  eq('page: a choice in the Summary box', [typedSummary('select', ' question ABOUT a product ', 'en', about), typedSummary('select', 'My parcel', 'en', about)], ['Question about a product', 'S: Choose one of these: A problem with the delivery, Question about a product.']);
+  eq('page: a long list of choices is named, too', (({ length }, end) => [length < 1200, end])(typedSummary('select', 'x', 'en', { options: Array.from({ length: 60 }, (_, i) => 'Choice number ' + i + ' of the list') }), typedSummary('select', 'x', 'en', { options: Array.from({ length: 60 }, (_, i) => 'Choice number ' + i + ' of the list') }).slice(-9)), [true, ' 27 more.']);
+  // YouTrack clears a value that another one rules out
+  const clearing = { Country: cities.Country, City: cities.City };
+  const ownCity = define([field('c', 'select', 'City', 'enum[1]', { options: ['Izmir', 'Berlin'] })], { fields: [pre('Country', 'enum[1]', 'TR')] });
+  eq('page: a value in a box of the project that a later write rules out is kept as text', (({ fields, text }) => [fields.Country, text])(page({ spec: clearing, def: ownCity, set: { City: { name: 'Berlin' } } })), ['TR', '**C:** Berlin']);
+  eq('page: a value that stays is not repeated', page({ spec: clearing, def: ownCity, set: { City: { name: 'Izmir' } } }), { s: 'Hi', fields: { Country: 'TR', City: 'Izmir' }, tags: [], text: '' });
+
   // ---- requests made by hand (security review)
   const raw = (json, more) => { const project = makeProject((more && more.spec) || {}); project.extensionProperties.hfStore = JSON.stringify({ rev: 1, forms: { test: Object.assign({ rev: 1, def: define([]), carrier }, more && more.form) } });
     const issue = makeIssue(project, (more && more.spec) || {}); issue.channel = { name: 'C', extensionProperties: { hfCarrier: 'carrierstamp12' } }; issue.reporter = { email: 'a@b.co' };
@@ -549,6 +562,75 @@
     const { history } = JSON.parse(p8.extensionProperties.hfStore).forms[key];
     return [history.length, history[history.length - 1].rev, history[history.length - 2].rev > 2];
   })(), [C.LIMITS.history, 1, true]);
+  // ---- 1.6.3: what an audit found
+  const two = (a, b, more) => define([field('a', 'text', a, 'string', Object.assign({ label: 'Order no', target: { kind: 'field', id: '1-' + a.length, name: a, type: 'string' } }, more)), field('b', 'text', b, 'string', { label: 'Customer no', target: { kind: 'field', id: '1-' + b.length, name: b, type: 'string' } })]);
+  const follow = (first, last, reworded) => {
+    const p = makeProject({ Order: { type: 'string' }, Customer: { type: 'string' }, Third: { type: 'string' } });
+    const k = save(p, first).json.key;
+    save(p, Object.assign({}, first, { intro: 'New' }), { key: k });
+    if (reworded) save(p, reworded, { key: k });
+    return save(p, last, { key: k }).json.store.forms[k].history.map((h) => h.rev + ':' + h.def.fields.slice(2).map((f) => f.target.name).join()).join(' ');
+  };
+  eq('two questions trade places: older versions follow', follow(two('Customer', 'Order'), two('Order', 'Customer')), '2:Order,Customer 1:Order,Customer');
+  eq('one takes over the field of the other, in both orders', [follow(two('Order', 'Customer'), two('Customer', 'Third')), follow(two('Customer', 'Order'), two('Third', 'Customer'))], ['2:Customer,Third 1:Customer,Third', '2:Third,Customer 1:Third,Customer']);
+  eq('not into a field that another question of the older version keeps', follow(two('Order', 'Customer'), define([two('Customer', 'Third').fields[2]])), '2:Order,Customer 1:Order,Customer');
+  eq('the store answer says which fields and whose tags there are', (() => {
+    const p = makeProject({ 'Customer ID': { type: 'string' }, Priority: { type: 'enum[1]', values: ['High'] } });
+    call(p, 'form/save', { rev: 0, def: define([], { tags: [{ key: 'ownstamp1234', name: 'mine' }, { key: 'gonestamp1234', name: 'gone' }] }) });
+    const { fields, tagOwners } = call(p, 'store').json;
+    return [fields, tagOwners];
+  })(), [['Customer ID', 'Priority'], { ownstamp1234: 'admin', gonestamp1234: '' }]);
+  eq('too large: the message names the way out', (() => {
+    const p = makeProject({});
+    const big = define([Object.assign({}, MESSAGE, { help: 'x'.repeat(290) })]);
+    const k = save(p, big).json.key;
+    const stored = JSON.parse(p.extensionProperties.hfStore);
+    const wide = C.normalizeDefinition({ title: 'T', fields: [EMAIL, SUBJECT].concat(Array.from({ length: 40 }, (_, i) => ({ key: 'o' + i, label: 'O' + i, input: 'select', target: { kind: 'line' }, options: Array.from({ length: 100 }, (__, n) => 'Choice ' + n + ' ' + 'x'.repeat(20)) }))) }).def;
+    stored.forms[k].history = Array.from({ length: 30 }, (_, i) => ({ rev: 100 - i, def: wide }));
+    stored.forms[k].rev = 101;
+    p.extensionProperties.hfStore = JSON.stringify(stored);
+    const r = save(p, define([MESSAGE]), { key: k });
+    const prepared = call(p, 'carrier/prepare', { rev: 1, key: k, uuid: carrier.uuid, formId: '1-1', title: 'T' });
+    return [r.status, /Accept only the latest version/.test(r.json.message), r.json.message.length <= 400, prepared.status, prepared.json.message === r.json.message];
+  })(), [400, true, true, 400, true]);
+  eq('an import says which versions it drops, and a file cannot use up the version numbers', (() => {
+    const p = makeProject({});
+    const k = save(p, define([])).json.key;
+    for (let i = 0; i < C.LIMITS.history; i++) save(p, define([Object.assign({}, MESSAGE, { label: 'M' + i })]), { key: k });
+    const r = call(p, 'import', { rev: JSON.parse(p.extensionProperties.hfStore).rev, forms: { [k]: { def: define([MESSAGE]), rev: 1 }, big: { def: define([]), rev: 1e9 } } }).json;
+    const next = save(p, define([MESSAGE]), { key: 'big' }).json.store.forms.big;
+    return [r.dropped, next.rev, next.history[0].rev];
+  })(), [[{ title: 'T', revs: [1] }], 1000001, 1000000]);
+  eq('setup: an online form with a long title', (() => {
+    const p = makeProject({});
+    const k = save(p, define([])).json.key;
+    const title = 'x'.repeat(119) + ' ' + 'y'.repeat(20);
+    const { nonce } = call(p, 'carrier/prepare', { rev: 1, key: k, uuid: carrier.uuid, formId: '1-1', title }).json;
+    const issue = makeIssue(p, {});
+    issue.channel = { name: title, extensionProperties: { hfCarrier: null } };
+    issue.description = '```helpdesk-form\n' + JSON.stringify({ v: 1, f: k, bind: nonce }) + '\n```';
+    try { rule.action({ issue }); } catch (e) { return e.message; }
+    return C.normalizeStore(JSON.parse(p.extensionProperties.hfStore)).forms[k].carrier.bound;
+  })(), true);
+  eq('label fields stay with their question while people may have an older page open', (() => {
+    const p = makeProject({});
+    const names = ['A', 'B', 'D', 'E'].map((n) => n + ' (HELP form label)');
+    const stampedFields = {};
+    names.forEach((n) => { stampedFields[n] = { extensionProperties: {} }; });
+    p.findFieldByName = (n) => stampedFields[n] || null;
+    p.extensionProperties.hfStore = JSON.stringify({ rev: 1, forms: { test: { rev: 1, def: define([]), carrier } } });
+    const write = (path, body) => C.normalizeStore(call(p, path, Object.assign({ rev: JSON.parse(p.extensionProperties.hfStore).rev, key: 'test', uuid: carrier.uuid }, body)).json.store);
+    const show = (n, next) => write('carrier/page', { next, page: { rev: 1, boxes: ['email', 's'], fields: { s: { id: '7-' + n, name: names[n] } } } });
+    const update = (n) => { show(n, true); return show(n); };
+    update(0);
+    update(1);
+    const third = update(2).forms.test.carrier;
+    const retired = write('form/retire-history', {}).forms.test.carrier;
+    const { claims } = write('form/claim', { ids: ['7-3', '7-9', 5, 'x'] });
+    const after = update(3).claims; // the page has 7-3 now, and 7-9 is another window's business
+    const day = (times) => Object.keys(times).filter((id) => times[id] > Date.now() + 23 * 36e5 && times[id] < Date.now() + 25 * 36e5);
+    return [day(third.past).indexOf('7-0') >= 0, third.other.fields.s.id, day(retired.past).indexOf('7-1') >= 0, Object.keys(claims), Object.keys(after)];
+  })(), [true, '7-1', true, ['7-3', '7-9'], ['7-9']]);
   eq('labels: the choice is stored', [call(p6, 'form/labels', { rev: revOf(), key: 'test', labels: true }).json.store.forms.test.labels, call(p6, 'form/labels', { rev: revOf(), key: 'nope', labels: true }).status], [true, 404]);
   eq('page: unknown version', setPage({ rev: 7, boxes: ['email'] }), [400, 'invalid']);
   eq('page: unknown field', setPage({ rev: 1, boxes: ['email', 'm'] }), [400, 'invalid']);

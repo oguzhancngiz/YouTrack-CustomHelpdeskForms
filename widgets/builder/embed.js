@@ -111,9 +111,10 @@ function scriptText(config) {
     '  ' + functionSource(window.hfRunForm),
     '  function findMount() {',
     '    var prev = script && script.previousElementSibling;',
-    '    if (prev && prev.id === mountId && !prev.hasAttribute("data-hf-started")) return prev;',
+    // the shadow root, not data-hf-started: a site that puts back a copy of the page (Turbo) copies the attribute only
+    '    if (prev && prev.id === mountId && !prev.shadowRoot) return prev;',
     '    var all = document.querySelectorAll("[id=\\"" + mountId + "\\"]");',
-    '    for (var i = 0; i < all.length; i++) if (!all[i].hasAttribute("data-hf-started")) return all[i];',
+    '    for (var i = 0; i < all.length; i++) if (!all[i].shadowRoot) return all[i];',
     '    return null;',
     '  }',
     '  function start() {',

@@ -30,9 +30,9 @@ import {
 import { readPageUrl, linkButtons, directLink } from './form-link.js';
 import { formStatus, onSite } from './model.js';
 import { updateEntry, comparePage, stepText, boxProblem, emailLabelPlace, addedBoxes, addedText } from './online-form.js';
-import { makeLabelFields, inTurn, onlyHere, updatesRunning, dateBoxes } from './label-fields.js';
+import { makeLabelFields, inTurn, onlyHere, updatesRunning, dateBoxes, numberBoxes } from './label-fields.js';
 import {
-  labelFacts, labelChoice, confirmOnlyLabels, confirmBothNames, approvalText, stoppedNotice, nameList, dateWarning
+  labelFacts, labelChoice, confirmOnlyLabels, confirmBothNames, approvalText, stoppedNotice, nameList, dateWarning, numberWarning
 } from './label-dialog.js';
 
 const FormCore = window.FormCore;
@@ -74,6 +74,10 @@ export function mountPublish(app, params) {
   const form = () => app.store.forms[key];
   // for changes: another admin may have deleted the form
   const stored = () => app.api.stored(key);
+  /** Whether another form uses this online form by now. */
+  function isTaken(made) {
+    return !!made && Object.keys(app.store.forms).some((k) => k !== key && app.store.forms[k].carrier.uuid === made.uuid);
+  }
   const pub = {
     carriers: null,
     carriersError: null,
@@ -87,13 +91,15 @@ export function mountPublish(app, params) {
     // the fields that YouTrack's page cannot show in a box of their own
     rest: [],
     // whether the page shows only the labels of the form; before there is a link, a choice for its setup
-    labels: form().carrier.uuid ? form().labels : true,
+    labels: form().carrier.uuid || app.cache.created[key] || app.cache.creating[key] ? form().labels : true,
     // a run that added only some of the project fields for the labels: { error, again } (again: goes on with the setup)
     stopped: null,
     // the setup: idle | running | error | timeout | done; `text` is the step it is at
     setup: { phase: 'idle', text: '', error: null },
     // Online form created in this visit that is not connected yet, so "Try again" does not make a second one.
-    created: null,
+    created: isTaken(app.cache.created[key]) ? null : app.cache.created[key] || null,
+    // the link that the admin sees now: a setup must not replace another one (runSetup)
+    seen: { uuid: form().carrier.uuid, bound: form().carrier.bound },
     // the connected online form that another one replaces
     former: null,
     busy: false,
@@ -251,6 +257,7 @@ export function mountPublish(app, params) {
   function linkPart() {
     const { phase, text, error } = pub.setup;
     const f = form();
+    if (phase !== 'running') pub.seen = { uuid: f.carrier.uuid, bound: f.carrier.bound };
     const body = [];
     if (phase === 'running') body.push(progressLine(text));
     else {
@@ -283,7 +290,8 @@ export function mountPublish(app, params) {
       nodes.push(h('p', { text: 'Publish the form to get its link. Anyone who has the link can fill in the form, without a YouTrack account. ' +
         'After that, you can also put the form on your own website.' }));
     } else if (pub.setup.phase === 'idle') {
-      nodes.push(h('p', { text: 'There is no link yet: the setup of the online form "' + again.title + '" is not finished. If you start again with a new one, turn this one off in Online Forms.' }));
+      nodes.push(h('p', { text: 'There is no link yet: the setup of the online form "' + again.title + '" is not finished. If you start again with a new one, ' +
+        (pub.created && pub.created.uuid === again.uuid ? 'the app turns this one off.' : 'turn this one off in Online Forms.') }));
     }
     if (pub.stopped) return nodes; // the two ways on are in stoppedHalfway
     let requests = 2; // the online form itself
@@ -295,7 +303,7 @@ export function mountPublish(app, params) {
       }));
     }
     nodes.push(h('div', { class: 'hf-row' },
-      again ? button('Try again', { id: 'hf-carrier-retry', variant: 'primary', onClick: () => runSetup(async () => again) }) : null,
+      again ? button('Try again', { id: 'hf-carrier-retry', variant: 'primary', onClick: () => runSetup(async () => again, again.uuid) }) : null,
       button(again ? 'Start again with a new online form' : c.bound ? 'Create a new direct link' : 'Publish', {
         id: 'hf-carrier-create', variant: again ? 'default' : 'primary', onClick: () => runSetup(createCarrier)
       }),
@@ -356,7 +364,7 @@ export function mountPublish(app, params) {
         : 'It shows your labels, and under them YouTrack\'s own names, such as "Summary".' + (n
           ? ' ' + nameList(pub.rest.map((field) => field.label), 4) + (n === 1 ? ' has no box of its' : ' have no box of their') + ' own there: people write ' +
             (n === 1 ? 'this answer' : 'these answers') + ' into the description box, and the app does not check ' + (n === 1 ? 'it.' : 'them.') + noBoxReasons(f) : '') +
-          (app.cache.fields ? dateWarning(dateBoxes(f, app.cache.fields)) : '') }),
+          (app.cache.fields ? dateWarning(dateBoxes(f, app.cache.fields)) + numberWarning(numberBoxes(f, app.cache.fields)) : '') }),
       // what it adds to the project can only be said when the fields of the project are known
       f.labels || app.cache.fields ? button(f.labels ? 'Change' : 'Show only my labels', {
         id: 'hf-look-change', small: true, variant: f.labels ? 'text' : 'default', onClick: () => changeLabels(!f.labels)
@@ -368,6 +376,7 @@ export function mountPublish(app, params) {
     return pub.rest.filter((field) => field.target && field.target.kind === 'field').map((field) => {
       const problem = boxProblem(f, field, app.cache.fields);
       if (problem === 'private') return ' The project field "' + field.target.name + '" is private.';
+      if (problem === 'condition') return ' The project shows "' + field.target.name + '" only for some values of another field, and this link has no box for that one.';
       if (problem !== 'required') return '';
       return ' The project wants a value for "' + field.target.name + '", but ' + (field.required
         ? 'an earlier version of this form does not ask for it: accept only the latest version (Advanced).' : '"' + field.label + '" is not required in this form.');
@@ -480,16 +489,38 @@ export function mountPublish(app, params) {
    */
   function createdCarrier(c) {
     const made = pub.created;
-    if (!made || made.uuid === c.uuid) return null;
-    return pub.carriers ? pub.carriers.find((x) => x.uuid === made.uuid) || null : made;
+    if (!made || made.uuid === c.uuid || isTaken(made)) return null;
+    return pub.carriers ? pub.carriers.find((x) => x.uuid === made.uuid && !x.disabled) || null : made;
+  }
+
+  // Thrown when the form was published, or given another link, in another window: the setup would turn that link off without a question.
+  const replaced = {};
+  function hasOtherLink(target) {
+    const now = stored().carrier;
+    return now.bound && (!pub.seen.bound || now.uuid !== pub.seen.uuid) && now.uuid !== target;
+  }
+
+  /** Ends a setup for a form that has a link by now. The online form that this setup made is of no use. */
+  async function keepOtherLink() {
+    const unused = [pub.created, pub.turnedOn].filter(Boolean); // made, or turned on, for this setup
+    pub.created = null;
+    delete app.cache.created[key];
+    await loadCarriers(true);
+    for (const made of unused) if (made.uuid !== stored().carrier.uuid) await turnOff(made, false);
+    const failed = pub.notes.link; // turnOff could not turn it off
+    endSetup('idle');
+    pub.notes.link = h('div', null, notice('warning', h('p', { attrs: { role: 'alert' }, text: 'This form got its link in another window, or by another admin, in the meantime. That link was not changed.' })), failed);
+    renderAll();
+    loadCaptcha();
   }
 
   /** Runs a setup: asks for the reporter email, gets the online form from `getCarrier`, then connects it. */
-  async function runSetup(getCarrier) {
+  async function runSetup(getCarrier, target = '') {
     if (pub.busy) return;
     pub.busy = true;
     pub.settingUp = true;
     pub.stopped = null;
+    pub.turnedOn = null;
     let release = () => {};
     try {
       pub.notes = {};
@@ -506,6 +537,7 @@ export function mountPublish(app, params) {
       release = holdQuestions();
       // only the store as it is now says which label fields other forms use
       await app.api.loadStore();
+      if (hasOtherLink(target)) throw replaced;
       pub.labels = labelsOn();
       // the choice stays with the form, for a setup that goes on later
       if (form().labels !== pub.labels) await app.api.write('form/labels', () => ({ key: stored().key, labels: pub.labels }));
@@ -515,6 +547,10 @@ export function mountPublish(app, params) {
       if (carrier && !pub.destroyed) await connect(carrier, email);
     } catch (e) {
       if (pub.destroyed || (e && e.name === 'AbortError')) return;
+      if (e === replaced) {
+        await keepOtherLink();
+        return;
+      }
       endSetup('error', e);
       renderAll('hf-carrier-retry');
     } finally {
@@ -561,27 +597,49 @@ export function mountPublish(app, params) {
     progress('Creating the online form…');
     let carrier = null;
     try {
-      // only what the setup ticket needs; the fields of the form follow after the connection
-      const created = await app.api.createCarrier(title, [BLOCK_TYPES.email, BLOCK_TYPES.summary, BLOCK_TYPES.description]);
-      carrier = { id: created.id, uuid: created.uuid, title: created.title || title };
-      // Kept until it is connected: if a later step fails, "Try again" goes on with it instead of creating another one.
-      pub.created = carrier;
+      // Kept until it is connected, also when this view closes: "Try again", or the next visit, goes on with it instead of
+      // making another one. Nothing would turn off the first, and it would take every request unchecked.
+      const { created, creating } = app.cache;
+      if (created[key] && !creating[key] && !pub.created) {
+        // made by an earlier view; by now it may be deleted or turned off in YouTrack
+        await loadCarriers(true);
+        if (isTaken(created[key]) || !(pub.carriers || []).some((x) => x.uuid === created[key].uuid && !x.disabled)) delete created[key];
+      }
+      if (!creating[key] && (!created[key] || pub.created)) {
+        creating[key] = makeCarrier(title).then((made) => { created[key] = made; }).finally(() => { delete creating[key]; });
+      }
+      await creating[key];
+      carrier = created[key];
     } finally {
       // Read the list even after a failure: the online form may exist although a later request failed.
       await loadCarriers(true);
     }
+    const unused = pub.created;
+    pub.created = carrier;
+    // "Start again with a new online form"
+    if (unused && unused.uuid !== carrier.uuid) await turnOff(unused, false);
     return carrier;
+  }
+
+  /** Makes an online form with only what the setup ticket needs; the fields of the form follow after the connection. */
+  async function makeCarrier(title) {
+    const made = await app.api.createCarrier(title, [BLOCK_TYPES.email, BLOCK_TYPES.summary, BLOCK_TYPES.description]);
+    return { id: made.id, uuid: made.uuid, title: made.title || title };
   }
 
   async function connect(carrier, email) {
     if (form().carrier.bound) pub.former = form().carrier;
     const { former } = pub;
     progress('Preparing the new link…');
-    const res = await app.api.write('carrier/prepare', () => ({ key: stored().key, uuid: carrier.uuid, formId: carrier.id, title: carrier.title }));
+    // looked at again for every try: YouTrack may have waited for the admin's answer for minutes
+    const res = await app.api.write('carrier/prepare', () => {
+      if (hasOtherLink(carrier.uuid)) throw replaced;
+      return { key: stored().key, uuid: carrier.uuid, formId: carrier.id, title: carrier.title };
+    });
     const nonce = String((res && res.nonce) || '');
     if (!FormCore.STAMP_RE.test(nonce)) throw new Error('The app did not return a setup code. Try again.');
     // the online form before this one, and one that this page made and could not connect
-    for (const old of [former, pub.created]) if (old && old.uuid !== carrier.uuid) await turnOff(old);
+    for (const old of [former, pub.created]) if (old && old.uuid !== carrier.uuid) await turnOff(old, old === former);
     if (pub.destroyed) return;
     progress('Sending a setup ticket…');
     const sent = await sendSetupTicket({ base: app.base, uuid: carrier.uuid, email, formKey: key, nonce });
@@ -597,6 +655,7 @@ export function mountPublish(app, params) {
     }
     await app.api.loadStore();
     pub.created = null;
+    delete app.cache.created[key];
     if (pub.destroyed) return;
     pub.former = null;
     try {
@@ -631,16 +690,17 @@ export function mountPublish(app, params) {
    * Turns off an online form that another one replaces. Nobody can send it any more, but the page would still open and say so
    * only then (as after deleting a form, view-list.js).
    */
-  async function turnOff(carrier) {
+  async function turnOff(carrier, connected = true) {
     const info = (pub.carriers || []).find((x) => x.uuid === carrier.uuid);
-    if (!info || info.disabled) return;
+    if (!info || info.disabled || isTaken(carrier)) return;
     progress('Turning off the former link…');
     try {
       await app.api.updateCarrier(info.id, { disabled: true });
       info.disabled = true;
     } catch (e) {
       // with its address: the new online form has the same title
-      pub.notes.link = notice('warning', h('p', { text: 'The former link still opens, but nobody can send the form there. Turn it off in Online Forms: ' + directLink({ carrier }, app.base) }));
+      pub.notes.link = notice('warning', h('p', { text: (connected ? 'The former link still opens, but nobody can send the form there.' : 'The online form of the first try is still on, and the app does not check what people send there.') +
+        ' Turn it off in Online Forms: ' + directLink({ carrier }, app.base) }));
     }
   }
 
@@ -720,6 +780,7 @@ export function mountPublish(app, params) {
       if (picked.disabled) {
         progress('Turning on "' + picked.title + '"…');
         await app.api.updateCarrier(picked.id, { disabled: false });
+        pub.turnedOn = picked;
       }
       const missing = missingBlocks(picked);
       if (missing.length) {
@@ -727,7 +788,7 @@ export function mountPublish(app, params) {
         await addBlocks(picked, missing);
       }
       return picked;
-    });
+    }, picked.uuid);
   }
 
   /**
@@ -1034,6 +1095,14 @@ export function mountPublish(app, params) {
     return h('div', { class: 'hf-add-row' }, ctl.wrap, add);
   }
 
+  /** The online form as it is now: its websites may have been changed elsewhere, and YouTrack takes only the whole list. */
+  async function presentCarrier() {
+    await loadCarriers(true);
+    if (pub.destroyed) return null;
+    if (pub.carriersError) partError('website', pub.carriersError);
+    return pub.carriersError ? null : carrierInfo();
+  }
+
   /** Allows websites in YouTrack and keeps them with the form, for its backup. */
   async function allowDomains(btn, domains) {
     const info = carrierInfo();
@@ -1048,8 +1117,10 @@ export function mountPublish(app, params) {
       returnFocus: () => document.getElementById('hf-origin-input')
     });
     if (!ok || !info) return;
+    const now = await presentCarrier();
+    if (!now) return;
     // YouTrack first: after a declined question nothing is left behind
-    if (!(await patchCarrier(btn, { allowedOrigins: withDomains(info.allowedOrigins, domains) }, names + ' is allowed. The code is ready to copy.', 'website'))) return;
+    if (!(await patchCarrier(btn, { allowedOrigins: withDomains(now.allowedOrigins, domains) }, names + ' is allowed. The code is ready to copy.', 'website'))) return;
     const done = await act(null, 'website', async () => {
       pub.typed.domain = '';
       await app.api.write('form/save', () => ({ key, def: stored().def, origins: withDomains(stored().origins, domains) }));
@@ -1078,8 +1149,10 @@ export function mountPublish(app, params) {
       returnFocus: () => document.getElementById('hf-origin-input')
     });
     if (!ok || !info) return;
+    const now = await presentCarrier();
+    if (!now) return;
     const keep = (o) => bare(o) !== domain;
-    if (!(await patchCarrier(btn, { allowedOrigins: info.allowedOrigins.filter(keep) }, domain + ' was removed.', 'website'))) return;
+    if (!(await patchCarrier(btn, { allowedOrigins: now.allowedOrigins.filter(keep) }, domain + ' was removed.', 'website'))) return;
     await act(null, 'website', async () => {
       await app.api.write('form/save', () => ({ key, def: stored().def, origins: stored().origins.filter(keep) }));
       renderAll('hf-origin-input');

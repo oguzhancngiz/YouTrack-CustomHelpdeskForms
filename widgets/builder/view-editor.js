@@ -23,7 +23,7 @@ import {
   debounce, withBusy, holdQuestions, viewHeading, keepFocus, keepInView, errorText, put
 } from './ui.js';
 import { currentTheme } from './theme.js';
-import { draftFromDef, projectErrors, adoptTypes, ownMessage, formStatus, onWebsite, writtenIn, siteLanguage } from './model.js';
+import { draftFromDef, projectErrors, adoptTypes, ownMessage, formStatus, onWebsite, writtenIn, siteLanguage, droppedText } from './model.js';
 import { linkButtons, directLink } from './form-link.js';
 import { updateEntry } from './online-form.js';
 import {
@@ -387,6 +387,7 @@ export function mountEditor(app, params) {
     ed.saving = true;
     try {
       // A "Saved to" choice that still waits for its tag is part of what the admin saves.
+      if (ed.adding) await ed.adding.catch(() => {});
       const failed = await settleTargets(ed);
       if (ed.destroyed) return;
       if (failed.length) {
@@ -419,8 +420,14 @@ export function mountEditor(app, params) {
         const rows = ed.draft.fields.slice();
         const before = new Set(Object.keys(app.store.forms));
         const oldRev = ed.form ? ed.form.rev : 0;
+        // a new form: what was sent without an answer (below)
+        if (!ed.key) ed.sent = ed.sent || { before, defs: [] };
         const body = () => {
-          if (!ed.key) return { def };
+          if (!ed.key) {
+            // the form is there already when only the answer to an earlier try got lost: a second one must not be made
+            const made = Object.keys(app.store.forms).find((k) => !ed.sent.before.has(k) && ed.sent.defs.indexOf(JSON.stringify(app.store.forms[k].def)) >= 0);
+            return made ? { key: made, def } : { def };
+          }
           // Another admin may have saved this form, also while its link was being updated. Changes of other forms do not matter,
           // and when it already is as it should be, the answer to an earlier try got lost.
           const latest = app.store.forms[ed.key];
@@ -432,7 +439,7 @@ export function mountEditor(app, params) {
           ed.writing = app.api.write('form/save', body);
           const res = await ed.writing;
           if (ed.destroyed) return;
-          const key = findSavedKey(res, before, def);
+          const key = findSavedKey(res, ed.sent ? ed.sent.before : before, def);
           if (!key) throw new Error('The form was saved, but the builder could not find it afterwards. Open the list of forms.');
           keepDraft(app.store.forms[key], def, rows);
           // what does not fit the project is only said here, so then the admin reads it before the next page
@@ -441,6 +448,8 @@ export function mountEditor(app, params) {
           renderSummary(false, []);
           showSaved(res, ed.form.rev !== oldRev);
         } catch (e) {
+          // no answer: the form may be stored
+          if (!ed.key && ed.sent && !(e.status >= 400 && e.status < 500)) ed.sent.defs.push(JSON.stringify(def));
           slot.append(summary);
           handleSaveError(e);
         } finally {
@@ -466,8 +475,7 @@ export function mountEditor(app, params) {
     const warnings = Array.isArray(res.warnings) ? res.warnings.filter((w) => w && typeof w.message === 'string') : [];
     const extra = [];
     if (dropped.length) {
-      extra.push(h('p', { text: 'Websites that still have the code of version ' + dropped.join(', ') +
-        ' can no longer send this form. Paste the new code there.' }));
+      extra.push(h('p', { text: droppedText(dropped) }));
     }
     if (warnings.length) {
       extra.push(h('p', { text: 'Some settings do not fit the project:' }),
@@ -673,6 +681,7 @@ export function mountEditor(app, params) {
   async function canLeave() {
     // a save that is on its way decides first whether there is anything left to lose
     if (ed.writing) await ed.writing.catch(() => {});
+    if (ed.adding) await ed.adding.catch(() => {});
     // A "Saved to" choice that still waits for its tag is a change too.
     await settleTargets(ed);
     if (!ed.dirty) return true;

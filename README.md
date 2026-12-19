@@ -101,7 +101,9 @@ Tests:
 
 ```sh
 python dev/ui-test.py                     # the builder, with real mouse and keyboard events (needs Edge or Chrome)
-dev/runtime-harness/harness.ps1           # the form for websites (Windows)
+python dev/world-test.py                  # several windows, lost answers, open pages, with the real backend and rule
+python dev/website-test.py                # the form on a website: addresses, files, drafts, CAPTCHA
+dev/runtime-harness/harness.ps1           # the form for websites in an old engine (Windows)
 ```
 
 `dev/core-test.html` (the form model and YouTrack's page) and `dev/server-test.html` (the rule and the backend) run when you open them from that server.

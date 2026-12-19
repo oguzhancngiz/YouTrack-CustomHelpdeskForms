@@ -40,7 +40,9 @@ function hfRunForm(Core, config, mount) {
   var ISSUE_ID_RE = /^[A-Za-z0-9_-]{1,40}-\d{1,9}$/;
   var LOCAL_DATETIME_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/;
   var RECAPTCHA_SRC = 'https://www.google.com/recaptcha/api.js?render=explicit&onload=hfRecaptchaOnload&hl=';
-  var INPUT_TYPES = { email: 'email', tel: 'tel', url: 'url', date: 'date', datetime: 'datetime-local' };
+  // Not type="email": Chrome and Edge then return another address than the one typed, with the letters of the domain
+  // converted ("gmaıl.com" becomes "xn--gmal-nza.com", "straße.de" becomes "strasse.de"), and nobody would notice the typo.
+  var INPUT_TYPES = { tel: 'tel', url: 'url', date: 'date', datetime: 'datetime-local' };
   var PLACEHOLDER_INPUTS = ['text', 'textarea', 'email', 'tel', 'url', 'number', 'integer'];
   // Local error code that says the same as the server's 'invalid' for an input, so both read alike.
   var INVALID_CODES = { email: 'email', number: 'number', integer: 'integer', date: 'date', datetime: 'datetime',
@@ -62,13 +64,15 @@ function hfRunForm(Core, config, mount) {
   var preview = config.preview === true;
   var root = mount.shadowRoot || mount.attachShadow({ mode: 'open' });
   // the online form is part of the name: two projects can have forms with the same key on one website
-  var draftKey = 'hf-draft:' + (config.carrier || '') + ':' + config.form + ':' + config.rev;
+  var draftPrefix = 'hf-draft:' + (config.carrier || '') + ':' + config.form + ':';
+  var draftKey = draftPrefix + config.rev;
   var listeners = [];
   var ctls = [];
   var byRef = Object.create(null);
   var files = null;
   var ui = {};
-  var captcha = { host: null, widgetId: null, errorEl: null };
+  var captcha = { host: null, widgetId: null, errorEl: null, blocked: false };
+  var picked = []; // the chosen files, see keepPicked
   var dirty = Object.create(null);
   var summaryItems = Object.create(null);
   var draftTimer = 0;
@@ -190,6 +194,8 @@ function hfRunForm(Core, config, mount) {
     }
     box.appendChild(renderSuccess());
     root.appendChild(box);
+    // a page with a rule like "div:empty { display: none }" would hide the form: a shadow root does not count as content
+    if (!preview && !mount.firstElementChild) mount.appendChild(el('span', { hidden: true }));
   }
 
   function renderIntro() {
@@ -278,6 +284,10 @@ function hfRunForm(Core, config, mount) {
     // only the separator of the device's region, which may not be the one the form's locale reads.
     attrs.type = has(INPUT_TYPES, input) ? INPUT_TYPES[input] : 'text';
     if (input === 'email' || input === 'tel' || input === 'url') attrs.autocomplete = input;
+    if (input === 'email') {
+      attrs.inputmode = 'email';
+      attrs.autocorrect = 'off'; // phones would replace a name before the @ by a word
+    }
     if (input === 'email' || input === 'url') {
       attrs.spellcheck = 'false';
       attrs.autocapitalize = 'none';
@@ -337,7 +347,8 @@ function hfRunForm(Core, config, mount) {
       'data-hf': files.ref });
     files.controls.push(input);
     files.target = input;
-    files.wrap = el('div', { 'class': 'hf-field' }, [label, help, input, errorNode(files)]);
+    ui.files = el('ul', { 'class': 'hf-files', hidden: true });
+    files.wrap = el('div', { 'class': 'hf-field' }, [label, help, input, ui.files, errorNode(files)]);
     describe(files);
     return files.wrap;
   }
@@ -422,6 +433,50 @@ function hfRunForm(Core, config, mount) {
   function selectedFiles() {
     var list = files ? files.controls[0].files || [] : [];
     return Array.prototype.slice.call(list);
+  }
+
+  function sameFile(a, b) {
+    return a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
+  }
+
+  /** Browsers replace the chosen files at every new choice, but people add photos one at a time: put the earlier ones back. */
+  function keepPicked() {
+    if (!files.controls[0].multiple) return;
+    setFiles(picked.concat(selectedFiles().filter(function (file) {
+      return !picked.some(function (earlier) { return sameFile(earlier, file); });
+    })));
+  }
+
+  /** Puts `list` into the file input and shows the names, each with a button that takes the file out again. */
+  function setFiles(list) {
+    var input = files.controls[0];
+    var able = true;
+    try {
+      var data = new DataTransfer();
+      list.forEach(function (file) { data.items.add(file); });
+      input.files = data.files;
+    } catch (e) {
+      // an older browser: the input works as it always does
+      able = false;
+      if (!list.length) input.value = '';
+    }
+    picked = able ? selectedFiles() : [];
+    clear(ui.files);
+    ui.files.hidden = !picked.length || !input.multiple;
+    picked.forEach(function (file, i) {
+      ui.files.appendChild(el('li', null, [el('span', { text: file.name }),
+        el('button', { type: 'button', 'class': 'hf-remove', 'data-hf-remove': i, 'aria-label': tx('removeFile', { name: file.name }), text: '\u00d7' })]));
+    });
+  }
+
+  function onRemoveFile(event) {
+    var at = event.target && event.target.getAttribute ? event.target.getAttribute('data-hf-remove') : null;
+    // the second click of a double click would hit the next file, and while the form sends the files are on their way
+    if (at === null || busy || event.detail > 1) return;
+    setFiles(picked.filter(function (file, i) { return i !== +at; }));
+    setError(files, fileProblem());
+    var buttons = ui.files.querySelectorAll('button');
+    focusNode(buttons[Math.min(+at, buttons.length - 1)] || files.controls[0]);
   }
 
   // ------------------------------------------------------------------ validation and messages
@@ -542,6 +597,7 @@ function hfRunForm(Core, config, mount) {
   function onInput(event) {
     var ctl = ctlOf(event.target);
     if (ctl && ctl === files) {
+      if (event.type === 'change') keepPicked();
       setError(files, fileProblem());
     } else if (ctl) {
       dirty[ctl.key] = true;
@@ -593,16 +649,20 @@ function hfRunForm(Core, config, mount) {
     }
     var token = captchaToken();
     if (captcha.host && !token) {
-      setCaptchaError(tx('captcha'));
-      showSummary(tx('captcha'), []);
+      // without a widget there is nothing to tick: Google's script is blocked, or slow
+      captcha.blocked = captcha.widgetId === null;
+      var ask = tx(captcha.blocked ? 'captchaBlocked' : 'captcha');
+      setCaptchaError(ask);
+      showSummary(ask, []);
+      if (captcha.blocked) loadRecaptcha(showCaptchaWidget);
       return;
     }
     setCaptchaError('');
     hideSummary();
     // The files checked above, read now: files picked while the form waits below are not sent, like field changes.
-    var picked = selectedFiles();
+    var chosen = selectedFiles();
     if (preview) {
-      showPreview(buildRequest(result.values, token, picked));
+      showPreview(buildRequest(result.values, token, chosen));
       return;
     }
     // The intake rule refuses a request sent sooner than LIMITS.minFillMs after the form appeared (for example right
@@ -610,13 +670,13 @@ function hfRunForm(Core, config, mount) {
     // fill time is long enough. The form stays busy meanwhile, so more clicks are ignored.
     var wait = Core.LIMITS.minFillMs + 250 - Math.max(0, Date.now() - startedAt);
     if (wait <= 0) {
-      send(buildRequest(result.values, token, picked));
+      readThenSend(buildRequest(result.values, token, chosen));
       return;
     }
     setBusy(true);
     sendTimer = setTimeout(function () {
       sendTimer = 0;
-      if (!destroyed) send(buildRequest(result.values, token, picked));
+      if (!destroyed) readThenSend(buildRequest(result.values, token, chosen));
     }, wait);
   }
 
@@ -635,10 +695,10 @@ function hfRunForm(Core, config, mount) {
 
   /**
    * The request YouTrack's online form expects, with the envelope that the intake rule reads. `values` are the
-   * checked values, in canonical form (numbers as "2.75" in every locale); the rule reads them that way. `picked` are
-   * the checked files, read when Send was clicked.
+   * checked values, in canonical form (numbers as "2.75" in every locale); the rule reads them that way. `chosen` are
+   * the checked files, taken when Send was clicked.
    */
-  function buildRequest(values, token, picked) {
+  function buildRequest(values, token, chosen) {
     var envelope = { v: Core.VERSION, f: config.form, r: config.rev, d: values,
       t: Math.max(0, Date.now() - startedAt), h: String(ui.honeypot.value || '').slice(0, 200) };
     if (config.def.locale === Core.AUTO) envelope.l = loc;
@@ -651,12 +711,54 @@ function hfRunForm(Core, config, mount) {
       articleViews: []
     };
     if (token) body.captchaToken = token;
-    return { body: body, envelope: envelope, visible: visible, files: picked };
+    return { body: body, envelope: envelope, visible: visible, files: chosen };
   }
 
   function submitUrl() {
     return String(config.base || '').replace(/\/+$/, '') + '/api/feedbackForms/' +
       encodeURIComponent(String(config.carrier || '')) + '/submit?fields=idReadable';
+  }
+
+  /**
+   * Reads the files before the request. Browsers refuse to read a file that changed after it was chosen; as a part of the
+   * request this would look like a broken connection, again and again, and nothing would point to the file.
+   */
+  function readThenSend(request) {
+    var list = request.files;
+    var left = list.length;
+    var broken = [];
+    if (!left || typeof FileReader !== 'function') {
+      send(request);
+      return;
+    }
+    setBusy(true);
+    request.files = list.slice();
+    function done() {
+      left -= 1;
+      if (left || destroyed) return;
+      if (!broken.length) {
+        send(request);
+        return;
+      }
+      setBusy(false);
+      setFiles(selectedFiles().filter(function (file) {
+        return !broken.some(function (bad) { return sameFile(bad, file); });
+      }));
+      var message = broken.map(function (file) { return tx('fileChanged', { name: file.name }); }).join(' ');
+      setError(files, message);
+      showSummary('', [{ ctl: files, message: message }]);
+    }
+    list.forEach(function (file, i) {
+      try {
+        var reader = new FileReader();
+        reader.onload = function () { request.files[i] = { name: file.name, size: file.size, data: new Blob([reader.result], { type: file.type }) }; };
+        reader.onerror = function () { broken.push(file); };
+        reader.onloadend = done;
+        reader.readAsArrayBuffer(file);
+      } catch (e) {
+        done(); // it is sent as it is
+      }
+    });
   }
 
   function send(request) {
@@ -667,7 +769,7 @@ function hfRunForm(Core, config, mount) {
     }
     var body = new FormData();
     body.append('feedbackForm', JSON.stringify(request.body));
-    request.files.forEach(function (file) { body.append('files', file, file.name); });
+    request.files.forEach(function (file) { body.append('files', file.data || file, file.name); });
     setBusy(true);
     var pending;
     try {
@@ -743,11 +845,7 @@ function hfRunForm(Core, config, mount) {
 
   /** Empties the file input after YouTrack refused the files, and says why next to it. */
   function dropFiles() {
-    try {
-      files.controls[0].value = '';
-    } catch (e) {
-      // The browser keeps the files; the message asks the customer to send without them.
-    }
+    setFiles([]);
     setError(files, tx('filesRefused'));
   }
 
@@ -797,7 +895,10 @@ function hfRunForm(Core, config, mount) {
   function sendAnother() {
     ui.form.reset();
     ctls.forEach(function (ctl) { setError(ctl, ''); });
-    if (files) setError(files, '');
+    if (files) {
+      setFiles([]);
+      setError(files, '');
+    }
     setCaptchaError('');
     resetCaptcha();
     hideSummary();
@@ -840,14 +941,16 @@ function hfRunForm(Core, config, mount) {
   }
 
   function scheduleDraft() {
-    if (preview || destroyed) return;
+    // hidden: the request was sent. Hiding the form takes the focus from an input, and browsers then report a change.
+    if (preview || destroyed || ui.form.hidden) return;
     clearTimeout(draftTimer);
     draftTimer = setTimeout(saveDraft, DRAFT_DELAY_MS);
   }
 
   function saveDraft() {
     draftTimer = 0;
-    var data = {};
+    // the pages that showed these answers; no field has a key with "-" at the start
+    var data = { '-at': draftPages(config.rev).filter(function (page) { return page !== thisPage(); }).concat(thisPage()) };
     var empty = true;
     ctls.forEach(function (ctl) {
       var value = rawValue(ctl);
@@ -870,27 +973,68 @@ function hfRunForm(Core, config, mount) {
     saveDraft();
   }
 
-  function removeDraft() {
-    var store = storage();
+  function readDraft(rev) {
     try {
-      if (store) store.removeItem(draftKey);
+      return JSON.parse(storage().getItem(draftPrefix + rev) || 'null');
     } catch (e) {
-      // Nothing to clean up.
+      return null;
     }
   }
 
-  function restoreDraft() {
+  function thisPage() {
+    return location.pathname + location.search;
+  }
+
+  function draftPages(rev) {
+    var data = readDraft(rev);
+    return data && Array.isArray(data['-at']) ? data['-at'] : [];
+  }
+
+  /** The versions of this form up to the present one whose draft in this tab is for this page, the newest first. */
+  function draftVersions() {
+    var versions = [];
     var store = storage();
-    var data = null;
     try {
-      data = store ? JSON.parse(store.getItem(draftKey) || 'null') : null;
+      for (var i = 0; store && i < store.length; i++) {
+        var name = store.key(i);
+        var rev = name.indexOf(draftPrefix) === 0 ? name.slice(draftPrefix.length) : '';
+        if (!/^\d+$/.test(rev) || +rev > +config.rev) continue;
+        // another page of the website may have the code of an earlier version: that draft is not for this one
+        if (+rev === +config.rev || draftPages(+rev).indexOf(thisPage()) >= 0) versions.push(+rev);
+      }
     } catch (e) {
-      data = null;
+      // no access to the storage: no drafts
     }
-    if (!data || typeof data !== 'object') return;
-    ctls.forEach(function (ctl) {
-      if (has(data, ctl.key)) applyValue(ctl, data[ctl.key]);
+    return versions.sort(function (a, b) { return b - a; });
+  }
+
+  function removeDraft() {
+    draftVersions().forEach(function (rev) {
+      try {
+        storage().removeItem(draftPrefix + rev);
+      } catch (e) {
+        // Nothing to clean up.
+      }
     });
+  }
+
+  /**
+   * Also from an earlier version of the form: when it was updated in the meantime, the message says "Reload the page", and what
+   * people typed must not be gone after that.
+   */
+  function restoreDraft() {
+    var rev = draftVersions()[0];
+    if (rev === undefined) return;
+    var data = readDraft(rev);
+    var earlier = rev !== +config.rev;
+    if (data && typeof data === 'object') {
+      ctls.forEach(function (ctl) {
+        // a tick may have agreed to other words
+        if (has(data, ctl.key) && !(earlier && ctl.input === 'checkbox')) applyValue(ctl, data[ctl.key]);
+      });
+    }
+    if (earlier) removeDraft();
+    saveDraft(); // it is a draft of this page now
   }
 
   function applyValue(ctl, value) {
@@ -898,8 +1042,8 @@ function hfRunForm(Core, config, mount) {
     if (ctl.input === 'checkbox') {
       controls[0].checked = value === true;
     } else if (ctl.input === 'radio' || ctl.input === 'multiselect') {
-      var picked = ctl.input === 'radio' ? [value] : Array.isArray(value) ? value : [];
-      controls.forEach(function (c) { c.checked = picked.indexOf(c.value) >= 0; });
+      var ticked = ctl.input === 'radio' ? [value] : Array.isArray(value) ? value : [];
+      controls.forEach(function (c) { c.checked = ticked.indexOf(c.value) >= 0; });
     } else if (typeof value === 'string' && (ctl.input !== 'select' || ctl.field.options.indexOf(value) >= 0)) {
       controls[0].value = value;
     }
@@ -914,12 +1058,13 @@ function hfRunForm(Core, config, mount) {
       callback();
       return;
     }
-    if (api && typeof api.ready === 'function') {
+    var ready = window.hfRecaptchaOnload;
+    if (api && typeof api.ready === 'function' && !(ready && ready.queue)) { // the page itself loads reCAPTCHA
       api.ready(callback);
       return;
     }
-    var ready = window.hfRecaptchaOnload;
-    if (typeof ready !== 'function' || !Array.isArray(ready.queue)) {
+    if (typeof ready !== 'function' || !Array.isArray(ready.queue) || ready.failed) {
+      var waiting = ready && ready.failed ? ready.queue : [];
       ready = function () {
         ready.queue.splice(0).forEach(function (fn) {
           try {
@@ -929,15 +1074,24 @@ function hfRunForm(Core, config, mount) {
           }
         });
       };
-      ready.queue = [];
+      ready.queue = waiting;
       window.hfRecaptchaOnload = ready;
       var script = document.createElement('script');
       script.src = RECAPTCHA_SRC + encodeURIComponent(loc);
       script.async = true;
       script.defer = true;
+      // The next try loads it again, for all forms that wait. At the window, because this script only adds a second one from
+      // gstatic.com, which can fail, too.
+      window.addEventListener('error', function failed(event) {
+        var node = event.target;
+        if (!node || node.tagName !== 'SCRIPT' || !/\/recaptcha\//.test(node.src)) return;
+        window.removeEventListener('error', failed, true);
+        ready.failed = true;
+        if (node.parentNode) node.parentNode.removeChild(node);
+      }, true);
       (document.head || document.documentElement).appendChild(script);
     }
-    ready.queue.push(callback);
+    if (ready.queue.indexOf(callback) < 0) ready.queue.push(callback);
   }
 
   function showCaptchaWidget() {
@@ -950,7 +1104,21 @@ function hfRunForm(Core, config, mount) {
       });
     } catch (e) {
       captcha.widgetId = null;
+      return;
     }
+    if (!captcha.blocked) return;
+    captcha.blocked = false;
+    setCaptchaError('');
+    if (ui.summaryMessage.textContent === tx('captchaBlocked')) hideSummary();
+  }
+
+  /**
+   * Outside the shadow root, the focus and the target of a key event are only the mount, so keyboard shortcuts of the page
+   * ("/" for its search box, Enter for its default button) do not see that somebody types. Escape and Tab go on: the form may
+   * be in a dialog of the page.
+   */
+  function keepKeys(event) {
+    if (event.key !== 'Escape' && event.key !== 'Tab') event.stopPropagation();
   }
 
   function captchaToken() {
@@ -1010,6 +1178,12 @@ function hfRunForm(Core, config, mount) {
       '.hf-option{display:flex;align-items:center;min-height:44px}',
       '.hf-option input{flex:none;width:22px;height:22px;margin:0 12px 0 0;accent-color:var(--_accent);cursor:pointer}',
       '.hf-option label{flex:1 1 auto;padding:10px 0;cursor:pointer}',
+      '.hf-files{margin:0;padding:0;list-style:none}',
+      '.hf-files li{display:flex;align-items:center;gap:8px;min-height:44px;border-top:1px solid var(--_line)}',
+      '.hf-files span{flex:1 1 auto;min-width:0}',
+      '.hf-remove{flex:none;width:44px;height:44px;margin:0;padding:0 0 4px;font:inherit;font-size:1.5em;line-height:1;color:var(--_muted);' +
+        'background:transparent;border:0;border-radius:6px;cursor:pointer}',
+      '.hf-remove:hover{color:var(--_error)}',
       '.hf-file{display:block;width:100%;min-height:44px;padding:8px 0;font:inherit;color:var(--_text)}',
       '.hf-file::file-selector-button{min-height:36px;margin-right:12px;padding:6px 14px;font:inherit;' +
         'color:var(--_text);background:var(--_input-bg);border:1px solid var(--_border);border-radius:6px;cursor:pointer}',
@@ -1027,9 +1201,9 @@ function hfRunForm(Core, config, mount) {
       '.hf-button[aria-busy="true"]{cursor:progress}',
       '.hf-secondary{color:var(--_accent);background:transparent}',
       '.hf-secondary:hover{color:var(--_accent-text);background:var(--_accent-hover)}',
-      '.hf-input:focus,.hf-file:focus,.hf-option input:focus,.hf-button:focus,.hf-summary a:focus,.hf-summary:focus,' +
+      '.hf-input:focus,.hf-file:focus,.hf-option input:focus,.hf-button:focus,.hf-remove:focus,.hf-summary a:focus,.hf-summary:focus,' +
         '.hf-success:focus,.hf-preview:focus{outline:3px solid var(--_focus);outline-offset:2px}',
-      '.hf-button:focus:not(:focus-visible),.hf-option input:focus:not(:focus-visible),' +
+      '.hf-button:focus:not(:focus-visible),.hf-remove:focus:not(:focus-visible),.hf-option input:focus:not(:focus-visible),' +
         '.hf-summary a:focus:not(:focus-visible){outline:none}',
       '.hf-summary{margin:0 0 24px;padding:16px;color:var(--_text);background:var(--_error-bg);' +
         'border:2px solid var(--_error);border-radius:6px}',
@@ -1097,6 +1271,8 @@ function hfRunForm(Core, config, mount) {
   on(ui.form, 'focusout', onFocusOut);
   on(ui.summary, 'click', onSummaryClick);
   on(ui.again, 'click', sendAnother);
+  if (files) on(ui.files, 'click', onRemoveFile);
+  if (!preview) ['keydown', 'keypress', 'keyup'].forEach(function (type) { on(ui.box, type, keepKeys); });
   if (!preview) on(window, 'pagehide', flushDraft);
   if (captcha.host) loadRecaptcha(showCaptchaWidget);
   return { destroy: destroy };

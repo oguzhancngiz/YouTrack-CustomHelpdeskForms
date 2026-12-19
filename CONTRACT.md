@@ -68,7 +68,11 @@ envelope and error tags. Read it first. Never duplicate its rules elsewhere: cal
   ("Summary" becomes a line of the description when the form has a summary of its own).
 - With a block for a project field that must not be empty and has no default, YouTrack refuses every request that leaves
   the field empty, also one from a website (`400 {"error": "Field required"}`); see `boxProblem`.
-- A conditional field shows on the page only when the field of its condition is there, too, and has the right value.
+- A conditional field shows on the page only when the field of its condition is there, too, and has the right value. So a question
+  for it gets a box only together with the box of the other field (`boxProblem`: `condition`).
+- YouTrack's own number box reads "1.500" as 1.5 and stores whole numbers outside 32 bits as other numbers, and its date box can
+  save the day before or after. The rule sees only the result. A link with only the labels of the form avoids these boxes; for
+  the others the builder warns (`numberBoxes`, `dateBoxes`).
 - The page shows the text of `workflow.check` as it is, sends custom fields as `fields`, takes the reporter from the login
   when there is one (it then hides the email box), and preselects the default values of the project.
 - `submit` also stores `fields` entries for project fields that are not on the online form, so a request made by hand can
@@ -126,6 +130,10 @@ hold the answers (`usedPage`), and tries a later `other` (`isLater`) before it r
 every moment of an update and from pages that were opened earlier, unless the new version requires an answer that the earlier
 page did not ask for: then the message says to reload the page. `last` has the last version of every deleted form: a form with
 the same key, new or from a backup, goes on counting, so that old website code does not fit by accident.
+`past` has the label fields of pages before `other`, each with the time until which people may still have such a page open:
+`usedFields` counts them, so that nobody renames them. `claims` of the store has the label fields that an update is about to rename (an
+hour, or until a page has them). `claimedElsewhere` keeps them from all other updates, also from those of the same form in another
+window: a window knows its own claims by their time.
 The page before the last update counts for a day (`until`); `next` marks one that an update is about to show. Label fields and
 custom fields decide first which of the two a request came from, because YouTrack's own editor can add the boxes "Summary" and
 "Description" to any page. Texts are never cut: what is too long is refused with a message.
@@ -146,8 +154,8 @@ box of that one (`ownBox`).
   them in tickets.
 - Names: "Full name (HELP form label)", "… 2" when that is taken (`LABEL_NAME_RE`). The backend gives a stamp only to fields
   with such a name.
-- A label field on a page keeps its question: people may have the page open. Only "*", the choices and the placeholder
-  change in place; for other words the app takes a label field that no page uses, or makes one. Forms with the same question
+- A label field on a page keeps its question: people may have the page open, for a day after it was replaced (`past`). Only "*", the
+  choices and the placeholder change in place; for other words the app takes a label field that no page uses, or makes one. Forms with the same question
   share a field, and a field that another project uses is never changed.
 - Fields are never deleted. They are empty, so an admin can remove them in Project settings > Custom Fields.
 - Tickets from an online form without a stamp (a copy made in YouTrack) keep their answers: `keepAnswers` writes them into
@@ -181,25 +189,27 @@ box of that one (`ownBox`).
 Call from the widget with `host.fetchApp('backend/<path>', { scope: true, method, body, query })`.
 When "Saved to" of a field changes to another custom field or tag, the older versions with the same key and target follow
 (`retargetHistory`) when the label is the same or the target was only renamed, so that pages with older code write to the
-repaired target. Errors with `soft: true` come from rules that older forms may break: they stop a changed form, but not
+repaired target. All questions of a version move together, so two of them can trade places; none moves into a field that another
+question of that version keeps. Errors with `soft: true` come from rules that older forms may break: they stop a changed form, but not
 an import. Imported targets get the field id `0-0` (ids differ between YouTrack sites) until the form is saved again.
 Every write takes `rev` (the store revision the widget last saw) and answers `409 { error: 'conflict', store }`
 when it is stale. Every answer that changes the store returns `{ store }` (normalized, with `rev`).
 
 | Method | Path | Body / query | Does |
 | --- | --- | --- | --- |
-| GET | `store` | – | `{ store, now, project: { id, key, name } }` |
+| GET | `store` | – | `{ store, now, project: { key, name }, fields, tagOwners }`. `fields`: the names of all custom fields of the project; the REST API leaves out the private ones for an admin who may not see them, and the builder must not call them gone. `tagOwners`: `{ [tag code]: login }` for the tags that the forms name, because two people can have tags with the same name. |
 | POST | `form/save` | `{ rev, key?, def, origins?, pageUrl? }` → `{ store, key }` | `pageUrl` is the address of the admin's own page: `cleanPageUrl` (http/https) or `''` to remove it; left out, the stored one stays. Not part of backups. Validates with `normalizeDefinition`; errors → `400 { error: 'invalid', errors }`. A changed definition is also refused when the project cannot store it (`projectProblems`: field gone, type that the input cannot fill, list values the field does not have); tags that are gone and archived values are only returned as `warnings`. New form when `key` is empty (key derived from title, unique). When what the page shows (`publicDefinition`) differs, `form.rev++` and the previous def goes to `history` (max `LIMITS.history`; the version that YouTrack's page shows is never dropped); other changes apply to the current version. An unchanged `def` (domains, page address) is always accepted. |
 | POST | `form/status` | `{ rev, key, status: 'live'\|'paused' }` | Pauses or resumes. |
 | POST | `form/delete` | `{ rev, key }` | Removes the form and its pending bind. The carrier keeps its stamp, so that it refuses what still arrives through it. |
 | POST | `form/labels` | `{ rev, key, labels }` | Whether the direct link shows only the labels of the form. |
+| POST | `form/claim` | `{ rev, key, ids }` | Reserves label fields (`claims` of the store) before YouTrack is asked to rename them: that request may wait for the admin's answer for minutes, and no other update may take the fields meanwhile. |
 | POST | `form/retire-history` | `{ rev, key }` | Empties `history`, so only the current version is accepted. Refused while YouTrack's page shows another version. |
 | POST | `carrier/prepare` | `{ rev, key, uuid, formId, title }` | Records the carrier (bound: false), keeps or creates `stamp`, creates `pending[key] = { nonce, expires: now + 15 min }`. Returns `{ store, nonce }`. |
 | GET | `carrier/status` | `?key=` | `{ bound, boundAt, setupIssue }` |
 | POST | `carrier/page` | `{ rev, key, uuid, page, next? }` | Records what YouTrack's page shows and stamps its label fields. `next: true`: the widget is about to change the page (stored as `other`). Refused when `page.rev` or a key in `boxes` is unknown, a field has no label field name, or `uuid` is not the connected online form. |
 | POST | `carrier/forget-setup` | `{ rev, key }` | Clears `setupIssue` after the widget deleted that ticket. |
 | POST | `tag/stamp` | `{ name, ownerLogin }` | Finds the tag by name (and owner), stamps it (keeps an existing stamp). Returns `{ key, name }`. |
-| POST | `import` | `{ rev, keepHistory?, forms: { [key]: { def, rev?, history?, status, origins } } }` | Restores definitions from an export (carriers must be connected again). Older versions (`history`) are stored only when `keepHistory === true` and only for new keys; each entry must pass `normalizeDefinition`, have an integer `rev` in 1..`rev`-1 and not repeat a `rev`, or it is dropped. |
+| POST | `import` | `{ rev, keepHistory?, forms: { [key]: { def, rev?, history?, status, origins } } }` | Restores definitions from an export (carriers must be connected again). Older versions (`history`) are stored only when `keepHistory === true` and only for new keys; each entry must pass `normalizeDefinition`, have an integer `rev` in 1..`rev`-1 and not repeat a `rev`, or it is dropped. `rev` counts up to 1,000,000: near the end of the range every later version would get the same number. `dropped: [{ title, revs }]`: versions of replaced forms that did not fit any more. |
 
 ## Intake rule (intake.js)
 
@@ -219,7 +229,8 @@ label field has a value). Action:
    every value that its target did not take). `writeFields` writes customer values and fixed values in up to four
    passes, because a field can depend on another one (condition, filtered values); the live type of the field decides
    how a value is written (`inputWrites`, `presetFits`). What goes into the description instead: the field is gone,
-   hidden or of a type that does not take the value; a list value that no longer exists (the others are written); a
+   hidden or of a type that does not take the value; a list value that no longer exists (the others are written); a value that a
+   later write ruled out, also one that YouTrack had put into its own box; a
    number outside 32 bits for `integer`; a number whose digits the field does not show (also leading zeros); the time of a
    date that went into a `date` field; a value for an SLA field; a typed email address that differs from
    `issue.reporter.email`. Fixed values that fail are only logged, because customers
@@ -230,7 +241,8 @@ label field has a value). Action:
 4. YouTrack's page (`intakePage`): without `carrier.page` → `unavailable`; a stamp that no form has → `srvGone` in both
    languages (the form was deleted or has another link now). The values come from the label fields (read as
    people type them: "1.500,5" in Turkish and German), the summary, the description and the custom fields that YouTrack already
-   filled (`readBox`), and pass `validateSubmission` like the others. Not
+   filled (`readBox`), and pass `validateSubmission` like the others; the Summary box is plain text, so numbers, dates and choices
+   in it are read as people type them. Not
    checked: the email address (YouTrack took the reporter from it), a field that its condition hides, the project's default
    value of a list, which nobody chose, and a list whose values in the project are no longer those of the form. A choice that
    the list of a label field has and the form does not, and the answer of a label field whose type was changed, go into the
@@ -254,8 +266,18 @@ Behaviour: renders into a Shadow DOM under `mount`; labels, help, required `*` p
 Send works through `click` and `submit` (a sandboxed frame without `allow-forms` gets no `submit`); it is never disabled (shows `sending` while busy and ignores double clicks); honeypot input hidden from
 people, screen readers and password managers (random name `hf-` + 8 characters, label `leaveEmpty`, clipped in place so
 right-to-left pages get no extra scrolling); `t` = ms since render; the send waits until `LIMITS.minFillMs` + 250 ms after
-render and the request (files included) is taken at the click; number and integer inputs have no `inputmode`; sessionStorage draft per form key and rev (cleared after success);
-attachments when enabled (max files, 10 MB each, checked before sending); reCAPTCHA v2 when `captchaSiteKey`.
+render and the request (files included) is taken at the click; number and integer inputs have no `inputmode`; the email input is `type="text"`, because Chrome and Edge convert the domain in an
+`<input type="email">` ("gmaıl.com" becomes "xn--gmal-nza.com") before a script can see the typing mistake.
+sessionStorage draft per form key and rev. When the form was updated meanwhile, the new version takes over the draft that an earlier
+one left on a page that showed it (`-at`, path and query), without ticks; another page may have the code of the earlier version, and
+keeps its draft. Both are cleared after success.
+Attachments when enabled: max files, 10 MB each, checked before sending. Files chosen one after the other add up and can be removed
+one by one. They are read before the request: one that changed after it was chosen is named (`fileChanged`), because in a request it
+looks like a broken connection. reCAPTCHA v2 when `captchaSiteKey`; when Google's script does not load, the form says so and tries
+again with the next Send.
+The form shares its page with strangers: a light DOM child keeps rules like `div:empty` from hiding it, key events stay inside
+(except Escape and Tab; not in the preview of the builder), because shortcuts of the page cannot see that somebody types in a shadow root, and the snippet looks for
+the shadow root, not for an attribute, because tools like Turbo put back a copy of the page without it.
 Submit: builds `values` via `Core.validateSubmission`, `summary` via `composeSummary`, `description` =
 `composeDescription(def, values, null)` + `\n\n` + `encodeEnvelope({v:1,f,r,d:values,t,h})`, email from the email
 field. `cors: true` → `mode: 'cors'`, read the answer: 200 → success (show `successId` when `idReadable`); 400 with
@@ -292,10 +314,16 @@ All user text via `textContent`.
 
 Several admins and several tabs: the store is read again at every change of the view and before a link is updated
 (`updateEntry`, `makeLabelFields`), so a tab that stayed open never puts an older version online. Writes to the store go
-one after the other (`write` in `api.js`), and so do updates of links (`inTurn` in `label-fields.js`); `updatesRunning`
+one after the other (`write` in `api.js`), and so do updates of links (`inTurn` in `label-fields.js`). After YouTrack took a page, the
+update looks at the store again. When the form changed while a request waited for an approval, it records the page that customers see
+now and starts over (`outdated` in online-form.js). A field that another form has claimed is never put on a page. `updatesRunning`
 says whether a link may only look outdated. After a `409` a write is made again for the newest store (`send` in `api.js`);
 only the editor asks first, when the form itself is not the one that it was opened with. After a save the editor keeps its
-draft, so nothing that was typed meanwhile is lost.
+draft, so nothing that was typed meanwhile is lost. Only one change of the view runs at a time, and the open view is asked last
+(`canLeave`), after the store came. What turns something off or deletes it compares what the admin saw with the newest store first:
+a setup (`pub.seen`), deleting a form, the websites of an online form. An online form that was made but not connected is kept for the
+next visit (`app.cache.created`), and the app turns it off when the admin starts again with a new one, unless another form uses it by
+now. An answer with an older store than the present one is ignored (`loadStore`).
 
 YouTrack asks the admin to approve the widget's changes at the top of the frame, in place of the app. `showQuestion` and, for
 several requests in a row, `holdQuestions` in `ui.js` bring that into view; `scrollTo` explains how a frame scrolls the
@@ -303,7 +331,7 @@ YouTrack page.
 
 ## Security
 
-Reviewed for 1.6.0 (the rule and the backend, the form for websites, the builder); what was found has tests.
+Reviewed for 1.6.0 and three times for 1.6.3 (the rule, the backend, the form for websites, the builder); what was found has tests.
 
 - **A script error must not let a request through.** YouTrack creates the ticket as it was sent when a rule ends with an error
   (measured: an object in the place of a number in the envelope was enough). So `guarded` in `intake.js` refuses the request when
@@ -315,11 +343,14 @@ Reviewed for 1.6.0 (the rule and the backend, the form for websites, the builder
   `_@login` for mentions, too.
 - **Nothing tells a stranger who has an account:** messages never depend on the account of the email address.
 - **Backup files** are untrusted: a form that is there keeps its status and its websites, the dialog lists every answer that would
-  go elsewhere, and the code of a tag counts only for a tag with that name that the admin may add (`foreignTags`).
+  go elsewhere (by the question that people read, not by the key in the file) and every fixed value and tag that comes or goes, and
+  the code of a tag counts only for a tag with that name that the admin may add (`foreignTags`).
 - **Websites:** controls never have the name of a property of their form, and drafts belong to one online form.
 
 ## Tests
 
 Tests: `dev/core-test.html` (shared rules), `dev/server-test.html` (intake.js and backend.js with stand-ins for the
 scripting API), `dev/runtime-harness` (the form that people fill in), `dev/ui-test.py` (the builder on a simulated YouTrack,
-`dev/fake-host.js`, with real mouse and keyboard events).
+`dev/fake-host.js`, with real mouse and keyboard events), `dev/world-test.py` (several windows, slow or lost answers and open pages, with
+the real backend.js and intake.js; `dev/world/scenarios.js`), `dev/website-test.py` (the generated code on websites that hide, copy or
+watch it, with real keys and files).

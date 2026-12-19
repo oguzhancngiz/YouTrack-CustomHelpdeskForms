@@ -178,15 +178,30 @@ export function lostField(fields, target) {
   return { newName: renamed ? renamed.name : '' };
 }
 
-/** The value of the "Saved to" select for a target. */
-export function targetValue(target, tags, fields) {
+/** What happens to websites when a form lets go of older versions (LIMITS.history). */
+export const droppedText = (revs) => 'Websites that still have the code of version ' + revs.join(', ') + ' can no longer send this form. Paste the new code there.';
+
+/**
+ * The tag of YouTrack that a stored one names, or null when this admin cannot see it or nobody can say which one it is: two
+ * people can have tags with the same name. `ownerOf(ref)`: the login of its owner, or ''.
+ */
+export function findTag(ref, tags, ownerOf) {
+  if (!ref) return null;
+  const named = (tags || []).filter((t) => t.name === ref.name);
+  const owner = ownerOf ? ownerOf(ref) : '';
+  if (owner) return named.find((t) => t.ownerLogin === owner) || null;
+  return named.length === 1 ? named[0] : null;
+}
+
+/** The value of the "Saved to" select for a target. `ownerOf`: see findTag. */
+export function targetValue(target, tags, fields, ownerOf) {
   if (!target) return '';
   if (target.kind === 'field') {
     const pf = findTargetField(fields, target);
     return pf ? 'field:' + pf.id : 'field-current';
   }
   if (target.kind === 'tag') {
-    const tag = (tags || []).find((t) => target.tag && t.name === target.tag.name);
+    const tag = findTag(target.tag, tags, ownerOf);
     return tag ? 'tag:' + tag.id : 'tag-current';
   }
   return target.kind;
@@ -254,11 +269,12 @@ export function quoted(names) {
 function targetProblem(target, fields, fits, names, label) {
   if (!target || target.kind !== 'field' || !fields || FormCore.isSlaField(target)) return null;
   const pf = findTargetField(fields, target);
+  if (!pf && fields.unseen && fields.unseen.indexOf(target.name) >= 0) return null; // it is there, only this admin may not see it
   if (!pf) {
     const { newName } = lostField(fields, target);
     return newName
       ? { code: 'projectRenamed', message: label + ': the custom field "' + target.name + '" is now called "' + newName + '".' }
-      : { code: 'projectMissing', message: label + ': the custom field "' + target.name + '" is no longer in this project, or it now has a type that a form cannot fill.' };
+      : { code: 'projectMissing', message: label + ': the custom field "' + target.name + '" is no longer in this project, you may not see it, or it now has a type that a form cannot fill.' };
   }
   if (pf.type !== target.type && !fits(pf.type)) {
     return { code: 'projectType', message: label + ': the custom field "' + pf.name + '" now has the type ' + typeLabel(pf.type) + ', which does not take this value.' };

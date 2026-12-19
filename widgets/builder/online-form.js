@@ -28,7 +28,7 @@
  */
 import { BLOCK_TYPES, takesFiles } from './publish-carrier.js';
 import { findTargetField, onSite, siteLanguage } from './model.js';
-import { labelPlan, labelBoxes, ownBox, makeLabelFields, boxProblem, inTurn } from './label-fields.js';
+import { labelPlan, labelBoxes, ownBox, makeLabelFields, boxProblem, inTurn, claimedElsewhere } from './label-fields.js';
 
 export { boxProblem };
 
@@ -152,7 +152,8 @@ export function pageContent(form, info, fields, labels = new Map()) {
       text(labelText(field) + (asked ? '' : '\n\n' + restText(def, rest)));
       asked = true;
     } else {
-      text(labelText(field, kind === 'email' ? ['_' + esc(say(def, 'pageSignedIn')) + '_'] : []));
+      text(labelText(field, kind === 'email' ? ['_' + esc(say(def, 'pageSignedIn')) + '_']
+        : field.options.length ? [esc(optionHint(def, field, {}))] : []));
     }
     blocks.push({ type: BLOCK_TYPES[kind] });
   });
@@ -285,7 +286,21 @@ export function updateEntry(app, key, options = {}) {
   return inTurn(() => bringUpToDate(app, key, options));
 }
 
-async function bringUpToDate(app, key, { onStep = () => {} } = {}) {
+// Thrown when the form, or a label field of its page, changed while a request waited for the admin's answer.
+const outdated = {};
+
+async function bringUpToDate(app, key, options) {
+  for (let round = 1; ; round++) {
+    try {
+      return (await showPresent(app, key, options)) || round > 1;
+    } catch (e) {
+      if (e !== outdated) throw e;
+      if (round === 3) throw new Error('The form was changed several times in the meantime. Try again.');
+    }
+  }
+}
+
+async function showPresent(app, key, { onStep = () => {} } = {}) {
   // another admin may have saved a newer version: the page must never go back to the one that this tab knows
   await app.api.loadStore();
   if (!app.api.stored(key).carrier.bound) return false;
@@ -301,9 +316,11 @@ async function bringUpToDate(app, key, { onStep = () => {} } = {}) {
   let plan = [];
   for (let tries = 1; ; tries++) {
     if (app.store.forms[key].labels) made += await makeLabelFields(app, key, { onStep: (step) => onStep(stepText(step)) });
+    // YouTrack may have waited for the admin's answer for minutes: only the newest version says what the fields should look like
+    if (made) await app.api.loadStore();
+    form = app.api.stored(key);
     onStep('Updating the direct link…');
     fields = await app.api.projectFields();
-    form = app.store.forms[key];
     plan = form.labels ? labelPlan(app.store, form, fields) : [];
     // the form may have been saved again meanwhile; never show a page that has a description box instead of a label field
     if (!plan.some((item) => item.create || item.change)) break;
@@ -313,17 +330,33 @@ async function bringUpToDate(app, key, { onStep = () => {} } = {}) {
   const content = pageContent(form, info, fields, labelBoxes(plan));
   const current = sameContent(info, content);
   const recorded = pageRecord(form.carrier.page) === pageRecord(content.page);
-  const record = (more) => app.api.write('carrier/page', () => Object.assign({ key, uuid: form.carrier.uuid, page: content.page }, more));
+  const isSame = (now) => now.rev === form.rev && now.labels === form.labels && now.carrier.uuid === form.carrier.uuid &&
+    pageRecord(now.carrier.page) === pageRecord(form.carrier.page);
+  /** `shown`: YouTrack has this page already, so the rule must know it, whatever was saved meanwhile. */
+  const record = ({ next = false, shown = false }) => app.api.write('carrier/page', () => {
+    const claimed = claimedElsewhere(app.store, form);
+    const taken = Object.values(content.page.fields).some((field) => claimed.has(field.id));
+    if (!shown && (taken || !isSame(app.api.stored(key)))) throw outdated;
+    return Object.assign({ key, uuid: form.carrier.uuid, page: content.page }, next && { next });
+  });
   if (!current) {
     // The rule has to know the new page before customers see it: the answer of the next request may get lost.
     if (!recorded && pageRecord(form.carrier.other) !== pageRecord(content.page)) await record({ next: true });
     const answer = await app.api.updateCarrier(info.id, {
       title: content.title, confirmationText: content.confirmationText, blocks: blockList(info, content)
     });
+    // While that waited for the admin's answer, another admin may have put a newer version online, and now it is the older one again.
+    await app.api.loadStore();
+    const now = app.api.stored(key);
+    if (!isSame(now)) {
+      // Until the next round is through, customers see this page. The backend refuses a version that it no longer keeps.
+      if (now.carrier.uuid === form.carrier.uuid) await record({ shown: true }).catch(() => {});
+      throw outdated;
+    }
     if (answer.blocks && !sameBlocks(answer, content, false)) {
       throw new Error('YouTrack did not take over every field of the form. Try again.');
     }
   }
-  if (!recorded) await record();
+  if (!recorded) await record({ shown: !current });
   return !current || !recorded || made > 0;
 }

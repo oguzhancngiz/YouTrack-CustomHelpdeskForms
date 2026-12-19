@@ -145,7 +145,8 @@ async function run(M, P) {
   // store
   const store = C.normalizeStore({ rev: 4, forms: { contact: { status: 'paused', rev: 3, def: def, history: [{ rev: 2, def: fresh }, { rev: 'x' }], carrier: { uuid: 'CD135171-B95E-45F6-83F8-67603F718E3C', formId: '285-13', title: 'C', stamp: 'abcdefgh12', bound: true, setupIssue: 'HELP-1' }, origins: ['https://a.com', 'javascript:x', 'https://b.com/path'] }, 'Bad Key': {} }, pending: { contact: { nonce: 'abcdefgh12345', expires: 9 }, x: { nonce: 'short' } } });
   eq('store forms', Object.keys(store.forms), ['contact']);
-  eq('store carrier', store.forms.contact.carrier, { uuid: 'cd135171-b95e-45f6-83f8-67603f718e3c', formId: '285-13', title: 'C', stamp: 'abcdefgh12', bound: true, boundAt: 0, setupIssue: 'HELP-1', page: null, other: null });
+  eq('store carrier', store.forms.contact.carrier, { uuid: 'cd135171-b95e-45f6-83f8-67603f718e3c', formId: '285-13', title: 'C', stamp: 'abcdefgh12', bound: true, boundAt: 0, setupIssue: 'HELP-1', page: null, other: null, past: {} });
+  eq('store: label fields that are kept for a while', ((s) => [s.forms.cc.carrier.past, s.claims])(C.normalizeStore({ claims: { '7-9': 6e12, y: 1 }, forms: { cc: { def: C.newDefinition(), carrier: { past: { '7-1': 5e12, 'x': 5, '7-2': 'soon', '7-3': {} } } } } })), [{ '7-1': 5e12 }, { '7-9': 6e12 }]);
   eq('page record', [null, {}, { rev: 0, boxes: [] }, { rev: 2, boxes: ['a', 'a', 'B!', 3, 'b_1'], more: 'yes' }, { rev: 3, boxes: ['email'], more: true }].map(C.normalizePage),
     [null, null, null, { rev: 2, boxes: ['a', 'b_1'], more: false, fields: {}, own: {} }, { rev: 3, boxes: ['email'], more: true, fields: {}, own: {} }]);
   eq('page record: the custom fields of the boxes', C.normalizePage({ rev: 1, boxes: ['a', 'b'], own: { a: 'Phone ', b: '', c: 'City' } }).own, { a: 'Phone' });
@@ -318,7 +319,12 @@ async function run(M, P) {
     ['2026-12-24', '2026-06-05', '2026-12-24', '2026-12-24', '2026-05-05', 'date', 'date']);
   eq('dates that were checked already are not read again', [typed('24.12.2026', 'tr', { canonical: true }), typed('2026-12-24', 'tr', { canonical: true })], ['date', '2026-12-24']);
   eq('label field of a date', ['tr', 'en', 'de'].map((locale) => { const f = C.labelField({ locale }, { label: 'D', input: 'date', required: true, options: [], placeholder: '' }); return [f.title, f.type, f.hint]; }), [['D*', 'string', 'GG.AA.YYYY'], ['D*', 'string', 'YYYY-MM-DD'], ['D*', 'string', 'TT.MM.JJJJ']]);
-  eq('a long text in a number field asks for a number', check({ input: 'number', target: { kind: 'line' } }, '9'.repeat(300)), 'number');
+  const problem = (field, value, options, locale) => check(Object.assign({ target: { kind: 'line' } }, field), value, options, locale);
+  eq('numbers with too many digits say so', [problem({ input: 'number' }, '9'.repeat(300)), problem({ input: 'number' }, '3.14159265359'), problem({ input: 'number' }, 'about 12'), problem({ input: 'integer' }, '1234567890123456'),
+    problem({ input: 'integer', target: { kind: 'field', id: '1-1', name: 'N', type: 'integer' } }, '1234567890123456'), problem({ input: 'integer' }, '12a')], ['digits', 'digits', 'number', 'digits', 'integerRange', 'integer']);
+  eq('a long text for a list asks for an option', problem({ input: 'select', options: ['A'] }, 'x'.repeat(300)), 'option');
+  eq('every problem has a text in every language', ['en', 'tr', 'de'].map((locale) => ['digits', 'fileChanged', 'removeFile', 'captchaBlocked'].filter((id) => C.t(locale, id, { name: 'a' }) === (locale === 'en' ? '' : C.t('en', id, { name: 'a' })) || !C.t(locale, id))), [[], [], []]);
+  eq('invisible characters around an address', [problem({ input: 'email' }, '\u200eali@example.com\u200b'), problem({ input: 'email' }, 'ali@gma\u0131l.com', { }, 'en')].map((x) => x.slice(0, 16)), ['ali@example.com', problem({ input: 'email' }, 'ali@gma\u0131l.com').slice(0, 16)]);
   eq('soft line breaks', C.cleanText('a\u2028b\u000Bc', 50, true), 'a\nb\nc');
 
   // ---- does the form fit the project?
@@ -363,6 +369,7 @@ async function run(M, P) {
   const makeForm = (def, history) => ({ key: 'f', rev: 3, def, history: history || [], carrier: { uuid: 'u', bound: true, page: null } });
   const pageForm = makeForm(pageDef);
   const content = P.pageContent(pageForm, { blocks: [] }, site);
+  eq('page: the choices of a question with the Summary box', P.pageContent(makeForm(C.normalizeDefinition({ title: 'T', locale: 'en', fields: [pageDef.fields[0], { key: 's', label: 'About', input: 'select', options: ['A problem', 'A question'], required: true, target: { kind: 'summary' } }] }).def), { blocks: [] }, site).blocks[2].text, '**About** \\*  \nWrite one of: A problem / A question');
   eq('page: title, message after sending, record', [content.title, content.confirmationText, content.page], ['Help *me*', 'Thank you. We received your request.', { rev: 3, boxes: ['email', 's', 'p', 't', 'n', 'y', 'm'], more: true, fields: {}, own: { p: 'Priority', t: 'Phone', n: 'Serial', y: 'City' } }]);
   eq('page: blocks', content.blocks.map((b) => b.text || b.type.replace('FeedbackBlock', '') + (b.field ? ':' + b.field.name : '') + (b.description ? ' (' + b.description + ')' : '')), [
     'Hi', '**Your email** \\*  \n_Not asked when you are signed in._', 'Email', '**Full name** \\*  \nFirst and last', 'Summary',
@@ -372,6 +379,9 @@ async function run(M, P) {
   eq('page: why a field has no box', ['x', 'c', 't', 'p'].map((key) => P.boxProblem(pageForm, C.fieldByKey(pageDef, key), site)), ['private', 'required', '', '']);
   const must = C.normalizeDefinition(Object.assign({}, pageDef, { fields: pageDef.fields.map((f) => (f.key === 'c' ? Object.assign({}, f, { required: true }) : f)) })).def;
   eq('page: a field that the project requires', [P.boxProblem(makeForm(must), C.fieldByKey(must, 'c'), site), P.boxProblem(makeForm(must, [{ rev: 2, def: pageDef }]), C.fieldByKey(must, 'c'), site)], ['', 'required']);
+  const problemsOf = (keys, fields) => { const f = makeForm(C.normalizeDefinition(Object.assign({}, pageDef, { fields: pageDef.fields.filter((x) => keys.indexOf(x.key) >= 0) })).def); return f.def.fields.filter((x) => x.target.kind === 'field').map((x) => x.key + '=' + P.boxProblem(f, x, fields || site)).join(); };
+  eq('page: a field with a condition needs the box of the other one', [problemsOf(['email', 's', 'p', 'n']), problemsOf(['email', 's', 'n']), problemsOf(['email', 's', 'p', 'n'], site.map((x) => (x.name === 'Priority' ? Object.assign({}, x, { isPublic: false }) : x))),
+    problemsOf(['email', 's', 'p', 'n'], site.map((x) => (x.name === 'Priority' ? Object.assign({}, x, { condition: { field: 'Serial' } }) : x)))], ['p=,n=', 'n=condition', 'p=private,n=condition', 'p=condition,n=condition']);
   const small = C.newDefinition('tr');
   eq('page: only what the form has', P.pageContent(makeForm(C.normalizeDefinition(Object.assign({}, small, { fields: small.fields.slice(0, 2) })).def), { blocks: [] }, site).blocks.map((b) => b.type.replace('FeedbackBlock', '')), ['Text', 'Email', 'Text', 'Summary']);
 
@@ -394,7 +404,7 @@ async function run(M, P) {
         return { blocks: online.blocks };
       },
       stored: (key) => app.store.forms[key],
-      write: async (path, make) => { const body = make(); calls.push(path); Object.values(body.page.fields).forEach((x) => { x.stamp = 'stamp' + x.id.replace('-', 'x') + 'stamp'; }); const c = app.store.forms.f.carrier; const page = C.normalizePage(body.page);
+      write: async (path, make) => { const body = make(); calls.push(path); if (path === 'form/claim') return; Object.values(body.page.fields).forEach((x) => { x.stamp = 'stamp' + x.id.replace('-', 'x') + 'stamp'; }); const c = app.store.forms.f.carrier; const page = C.normalizePage(body.page);
         if (body.next) calls.push('(next)');
         app.store.forms.f = Object.assign({}, app.store.forms.f, { carrier: Object.assign({}, c, body.next ? { other: page } : { page, other: c.page }) }); }
     }
@@ -475,18 +485,18 @@ async function run(M, P) {
   changed.fields[3].input = 'datetime';
   changed.fields[3].placeholder = '';
   use(C.normalizeDefinition(changed).def, 2);
-  eq('label fields: new ones for other words and another type, new choices in place', await update(), ['field ' + label('Adınız'), 'attach ' + label('Adınız'), 'field ' + label('Tutar', 3), 'attach ' + label('Tutar', 3), 'values Low,High,None', 'carrier/page', '(next)', 'update', 'carrier/page']);
+  eq('label fields: new ones for other words and another type, new choices in place', await update(), ['field ' + label('Adınız'), 'attach ' + label('Adınız'), 'field ' + label('Tutar', 3), 'attach ' + label('Tutar', 3), 'form/claim', 'values Low,High,None', 'carrier/page', '(next)', 'update', 'carrier/page']);
   const named = (title) => site.find((x) => x.title === title && /form label/.test(x.name));
   named('Adınız').marked = true;
-  eq('label fields: someone made one required for the whole project', await update(), ['empty \u2800']);
+  eq('label fields: someone made one required for the whole project', await update(), ['form/claim', 'empty \u2800']);
   named('Adınız').isPublic = true;
-  eq('label fields: someone made one public', await update(), ['empty \u2800']);
+  eq('label fields: someone made one public', await update(), ['form/claim', 'empty \u2800']);
   changed.fields[1].required = true;
   use(C.normalizeDefinition(changed).def, 3);
-  eq('label fields: the same question keeps its field, and so does the page', await update(), ['rename ' + label('Adınız') + ' = Adınız*', 'carrier/page']);
+  eq('label fields: the same question keeps its field, and so does the page', await update(), ['form/claim', 'rename ' + label('Adınız') + ' = Adınız*', 'carrier/page']);
   changed.fields[1].label = 'İsim';
   use(C.normalizeDefinition(changed).def, 4);
-  eq('label fields: a field that no page shows any more takes another question', await update(), ['rename ' + label('İsim') + ' = İsim*', 'carrier/page', '(next)', 'update', 'carrier/page']);
+  eq('label fields: a field that no page shows any more takes another question', await update(), ['form/claim', 'rename ' + label('İsim') + ' = İsim*', 'carrier/page', '(next)', 'update', 'carrier/page']);
   changed.fields[1].label = 'Adınız';
   changed.fields[1].required = false;
   const more3 = JSON.parse(JSON.stringify(changed));

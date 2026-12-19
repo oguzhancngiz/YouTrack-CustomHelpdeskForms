@@ -192,15 +192,18 @@
     return { uuid: '', formId: '', title: '', stamp: '', bound: false, boundAt: 0, setupIssue: '' };
   }
 
+  /** Returns the revisions that did not fit into the history any more. */
   function saveDef(form, def) {
-    if (JSON.stringify(form.def) === JSON.stringify(def)) return;
+    let dropped = [];
+    if (JSON.stringify(form.def) === JSON.stringify(def)) return dropped;
     // like backend.js: a new version only when the page of the form changes
     if (JSON.stringify(Core.publicDefinition(form.def)) !== JSON.stringify(Core.publicDefinition(def))) {
       form.history.unshift({ rev: form.rev, def: form.def });
-      form.history = form.history.slice(0, Core.LIMITS.history);
+      dropped = form.history.splice(Core.LIMITS.history).map((h) => h.rev);
       form.rev += 1;
     }
     form.def = def;
+    return dropped;
   }
 
   function stampFeedbackForm(formId, stamp) {
@@ -211,7 +214,10 @@
   // ---------------------------------------------------------------- backend (fetchApp)
 
   const backend = {
-    'GET store': () => ({ store: clone(store), now: Date.now(), project: PROJECT }),
+    'GET store': () => ({
+      store: clone(store), now: Date.now(), project: PROJECT, fields: customFields.map((pf) => pf.field.name),
+      tagOwners: tags.reduce((all, tag) => Object.assign(all, tagStamps[tag.id] && { [tagStamps[tag.id]]: tag.owner.login }), {})
+    }),
 
     'POST form/save': (body) => {
       checkRev(body);
@@ -302,6 +308,15 @@
       return { store: clone(store) };
     },
 
+    'POST form/claim': (body) => {
+      checkRev(body);
+      formOr404(body.key);
+      store.claims = Object.assign({}, store.claims);
+      body.ids.forEach((id) => { store.claims[id] = Date.now() + 60 * 60000; });
+      touch();
+      return { store: clone(store) };
+    },
+
     'POST form/labels': (body) => {
       checkRev(body);
       formOr404(body.key).labels = body.labels === true;
@@ -332,6 +347,7 @@
         norm.errors.forEach((e) => errors.push({ path: key + '.' + e.path, code: e.code, message: key + ': ' + e.message }));
       });
       if (errors.length) throw fail(400, { error: 'invalid', errors });
+      const dropped = [];
       Object.keys(forms).forEach((key) => {
         if (!Core.FORM_KEY_RE.test(key)) return;
         const def = Core.normalizeDefinition(forms[key].def).def;
@@ -351,14 +367,16 @@
           form.status = forms[key].status === 'paused' ? 'paused' : 'live';
           form.origins = cleanOrigins(forms[key].origins);
         } else {
-          saveDef(form, def); // a form that is there keeps its status and its websites, like in backend.js
+          const revs = saveDef(form, def);
+          if (revs.length) dropped.push({ title: def.title, revs });
+          // a form that is there keeps its status and its websites, like in backend.js
         }
         form.updatedAt = Date.now();
         form.updatedBy = 'admin';
       });
       store = Core.normalizeStore(store);
       touch();
-      return { store: clone(store) };
+      return { store: clone(store), dropped };
     }
   };
 
@@ -636,6 +654,8 @@
     }
   };
 
+  // for dev/world, which puts the real backend.js and intake.js behind this YouTrack
+  window.FakeYouTrack = { customFields, feedbackForms, tags, youtrack, fail, clone, only };
   window.YTApp = { locale: 'en', entity: { id: PROJECT.id, key: PROJECT.key, name: PROJECT.name }, register: async () => host };
 
   /** Like YouTrack's own editor of an online form, which saves as soon as it opens. */

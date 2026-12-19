@@ -117,8 +117,8 @@ function run() {
   eq('a: labels', qa(a, 'label.hf-label').map(function (l) { return l.getAttribute('for') + '=' + l.textContent; }),
     ['hf-0=E-posta adresiniz*', 'hf-1=Konu*', 'hf-2=Mesajınız']);
   eq('a: mark hidden', q(a, '.hf-req').getAttribute('aria-hidden'), 'true');
-  eq('a: email input', [q(a, '#hf-0').tagName, q(a, '#hf-0').getAttribute('type'), q(a, '#hf-0').hasAttribute('required'), q(a, '#hf-0').getAttribute('autocomplete'), q(a, '#hf-0').getAttribute('maxlength')],
-    ['INPUT', 'email', true, 'email', null]);
+  eq('a: email input', [q(a, '#hf-0').tagName, q(a, '#hf-0').getAttribute('type'), q(a, '#hf-0').hasAttribute('required'), q(a, '#hf-0').getAttribute('autocomplete'), q(a, '#hf-0').getAttribute('maxlength'), q(a, '#hf-0').getAttribute('inputmode')],
+    ['INPUT', 'text', true, 'email', null, 'email']); // not type="email": see INPUT_TYPES
   eq('a: textarea', [q(a, '#hf-2').tagName, q(a, '#hf-2').hasAttribute('required'), q(a, '#hf-2').hasAttribute('maxlength')], ['TEXTAREA', false, false]);
   eq('a: button', [q(a, 'button[type=submit]').textContent, q(a, 'button[type=submit]').hasAttribute('disabled')], ['Gönder', false]);
   eq('a: summary hidden', visible(q(a, '.hf-summary')), false);

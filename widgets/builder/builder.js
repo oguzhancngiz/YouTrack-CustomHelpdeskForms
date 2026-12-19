@@ -20,7 +20,7 @@
  */
 import { initTheme } from './theme.js';
 import { createApi } from './api.js';
-import { h, errorNotice, loader, put, showTop } from './ui.js';
+import { h, errorNotice, loader, put, showTop, sleep } from './ui.js';
 import { setSiteLanguage } from './model.js';
 import { mountList } from './view-list.js';
 import { mountEditor } from './view-editor.js';
@@ -28,6 +28,8 @@ import { mountPublish } from './view-publish.js';
 
 const FormCore = window.FormCore;
 const VIEWS = { list: mountList, editor: mountEditor, publish: mountPublish };
+// a request without an answer must not keep the admin in a view
+const LOAD_LIMIT_MS = 10000;
 
 initTheme();
 const root = document.getElementById('app');
@@ -45,21 +47,37 @@ function createApp(host, entity) {
     project: { id: String(entity.id || ''), key: String(entity.key || entity.shortName || ''), name: String(entity.name || '') },
     store: FormCore.normalizeStore(null),
     base: defaultBase(),
-    cache: { fields: null, tags: null, stamps: new Map() },
+    // created, creating: online forms that the app made and has not connected yet, by form key (view-publish.js)
+    cache: { fields: null, tags: null, stamps: new Map(), created: {}, creating: {} },
     current: null
   };
   app.setStore = (raw) => {
     app.store = FormCore.normalizeStore(raw);
+    // a form that is made again with the same key has nothing to do with the online form of the deleted one
+    Object.keys(app.cache.created).forEach((key) => { if (!app.store.forms[key]) delete app.cache.created[key]; });
   };
   app.api = createApi({ host, project: app.project, getStore: () => app.store, setStore: app.setStore });
 
   /** Opens a view after the current one agreed to close (the editor asks about unsaved changes). */
+  let changing = false;
   app.go = async (name, params = {}) => {
-    if (app.current && !(await app.current.canLeave())) return false;
+    if (changing) return false; // a second click while the first one waits for YouTrack
+    changing = true;
+    try {
+      return await changeView(name, params);
+    } finally {
+      changing = false;
+    }
+  };
+  async function changeView(name, params) {
     const switching = !!app.current;
-    // another admin, or another tab, may have changed the forms since the last answer
-    if (switching) await app.api.loadStore().catch(() => {});
-    if (app.current) app.current.destroy();
+    if (switching) {
+      // another admin, or another tab, may have changed the forms since the last answer
+      await Promise.race([app.api.loadStore().catch(() => {}), sleep(LOAD_LIMIT_MS)]);
+      // only now: what is typed while the forms load counts, too
+      if (!(await app.current.canLeave())) return false;
+      app.current.destroy();
+    }
     const view = VIEWS[name](app, params);
     app.current = view;
     put(root, view.el);
@@ -70,7 +88,7 @@ function createApp(host, entity) {
     // the new view starts at its top, wherever the admin had scrolled to in the one before
     if (switching && !params.open) showTop();
     return true;
-  };
+  }
   return app;
 }
 

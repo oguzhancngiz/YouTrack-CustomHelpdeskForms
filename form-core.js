@@ -191,6 +191,7 @@
       number: 'Enter a number, such as 1500 or 12.5.',
       integer: 'Enter a whole number, such as 12.',
       integerRange: 'Enter a whole number between {min} and {max}.',
+      digits: 'Use at most 15 digits before the decimal point and 10 after it.',
       date: 'Enter a date.',
       datetime: 'Enter a date and time.',
       url: 'Enter a web address that starts with https://.',
@@ -217,12 +218,15 @@
       unavailable: 'This form is not available right now. Try again later.',
       captcha: 'Confirm that you are not a robot, then send again.',
       captchaSetup: 'This form cannot be sent right now because its spam protection is not set up.',
+      captchaBlocked: 'The spam protection (Google reCAPTCHA) did not load. Wait a moment and send again, or allow it in your browser. If that does not help, contact us another way.',
       server: 'Something went wrong on our side. Try again in a few minutes.',
       files: 'Attachments',
       filesHint: 'Up to {n} files, 10 MB each.',
       fileHint: 'One file, up to 10 MB.',
       tooManyFiles: 'Attach {n} files or fewer.',
       fileTooLarge: '{name} is larger than 10 MB.',
+      fileChanged: '{name} was changed or moved after you chose it. Choose it again.',
+      removeFile: 'Remove {name}',
       filesRefused: 'This form cannot take attachments right now. Send it again without files.',
       leaveEmpty: 'Leave this field empty.',
       yes: 'Yes',
@@ -256,6 +260,7 @@
       number: '1500 veya 12,5 gibi bir sayı girin.',
       integer: '12 gibi bir tam sayı girin.',
       integerRange: '{min} ile {max} arasında bir tam sayı girin.',
+      digits: 'Virgülden önce en fazla 15, sonra en fazla 10 rakam kullanın.',
       date: 'Bir tarih girin.',
       datetime: 'Bir tarih ve saat girin.',
       url: 'https:// ile başlayan bir web adresi girin.',
@@ -281,12 +286,15 @@
       unavailable: 'Bu form şu anda kullanılamıyor. Daha sonra tekrar deneyin.',
       captcha: 'Robot olmadığınızı onaylayın, ardından tekrar gönderin.',
       captchaSetup: 'Bu formun spam koruması kurulmadığı için şu anda gönderilemiyor.',
+      captchaBlocked: 'Spam koruması (Google reCAPTCHA) yüklenmedi. Biraz bekleyip yeniden gönderin ya da tarayıcınızda buna izin verin. İşe yaramazsa bize başka bir yoldan ulaşın.',
       server: 'Bizim tarafımızda bir sorun oluştu. Birkaç dakika sonra tekrar deneyin.',
       files: 'Ekler',
       filesHint: 'En fazla {n} dosya, her biri en çok 10 MB.',
       fileHint: 'Bir dosya, en çok 10 MB.',
       tooManyFiles: 'En fazla {n} dosya ekleyin.',
       fileTooLarge: '{name} 10 MB\'tan büyük.',
+      fileChanged: '{name} siz seçtikten sonra değişti veya taşındı. Dosyayı yeniden seçin.',
+      removeFile: '{name} dosyasını kaldır',
       filesRefused: 'Bu form şu anda dosya eki kabul etmiyor. Formu dosya eklemeden tekrar gönderin.',
       leaveEmpty: 'Bu alanı boş bırakın.',
       yes: 'Evet',
@@ -319,6 +327,7 @@
       number: 'Geben Sie eine Zahl wie 1500 oder 12,5 ein.',
       integer: 'Geben Sie eine ganze Zahl wie 12 ein.',
       integerRange: 'Geben Sie eine ganze Zahl zwischen {min} und {max} ein.',
+      digits: 'Verwenden Sie höchstens 15 Stellen vor und 10 nach dem Komma.',
       date: 'Geben Sie ein Datum ein.',
       datetime: 'Geben Sie Datum und Uhrzeit ein.',
       url: 'Geben Sie eine Webadresse ein, die mit https:// beginnt.',
@@ -344,12 +353,15 @@
       unavailable: 'Dieses Formular ist zurzeit nicht verfügbar. Versuchen Sie es später erneut.',
       captcha: 'Bestätigen Sie, dass Sie kein Roboter sind, und senden Sie das Formular dann erneut.',
       captchaSetup: 'Dieses Formular kann zurzeit nicht gesendet werden, weil sein Spamschutz nicht eingerichtet ist.',
+      captchaBlocked: 'Der Spamschutz (Google reCAPTCHA) wurde nicht geladen. Warten Sie einen Moment und senden Sie noch einmal, oder erlauben Sie ihn im Browser. Hilft das nicht, kontaktieren Sie uns auf anderem Weg.',
       server: 'Bei uns ist ein Fehler aufgetreten. Versuchen Sie es in einigen Minuten erneut.',
       files: 'Anhänge',
       filesHint: 'Bis zu {n} Dateien, je höchstens 10 MB.',
       fileHint: 'Eine Datei, höchstens 10 MB.',
       tooManyFiles: 'Fügen Sie höchstens {n} Dateien an.',
       fileTooLarge: '{name} ist größer als 10 MB.',
+      fileChanged: '{name} wurde nach der Auswahl geändert oder verschoben. Wählen Sie die Datei noch einmal aus.',
+      removeFile: '{name} entfernen',
       filesRefused: 'Dieses Formular kann zurzeit keine Anhänge annehmen. Senden Sie es ohne Dateien erneut.',
       leaveEmpty: 'Lassen Sie dieses Feld leer.',
       yes: 'Ja',
@@ -493,6 +505,11 @@
       return null;
     }
     return NUMBER_RE.test(s) ? s : null;
+  }
+
+  /** Whether a text is a number, only with more digits than NUMBER_RE takes. */
+  function tooManyDigits(text) {
+    return /^-?\d+([.,]\d+)*$/.test(text) && (/\d{16}/.test(text.replace(/[.,]/g, '')) || /[.,]\d{11,}$/.test(text));
   }
 
   /** Whether a whole number (INTEGER_RE) fits an "integer" field. */
@@ -882,7 +899,8 @@
    * Form
    *   { key, status: 'live'|'paused', rev, def: Def (published), history: [{ rev, def }],
    *     carrier: { uuid, formId, title, stamp, bound: boolean, boundAt, setupIssue, page: Page | null,
-   *       other: Page | null: the page that an update is about to show, and afterwards the one before it },
+   *       other: Page | null: the page that an update is about to show, and afterwards the one before it,
+   *       past: { [field id]: until when }, the label fields of pages before that (normalizeTimes) },
    *     origins: [origin], pageUrl: address of the page that shows the form or '', labels: the direct link shows only
    *     the labels of the form (it then needs label fields), updatedAt, updatedBy }
    * Page (what YouTrack's own page of the online form shows; null until the builder filled it)
@@ -898,7 +916,8 @@
   function normalizeStore(raw) {
     var src = isObject(raw) ? raw : {};
     // `last`: the last version of every deleted form, so that a new form with the same key goes on counting from there
-    var store = { v: VERSION, rev: clampInt(src.rev, 0, 1e9, 0), forms: {}, pending: {}, last: Object.create(null) };
+    // `claims`: label fields that an update is about to give another name
+    var store = { v: VERSION, rev: clampInt(src.rev, 0, 1e9, 0), forms: {}, pending: {}, claims: normalizeTimes(src.claims), last: Object.create(null) };
     Object.keys(isObject(src.last) ? src.last : {}).forEach(function (key) {
       if (FORM_KEY_RE.test(key) && clampInt(src.last[key], 1, 1e9, 0)) store.last[key] = clampInt(src.last[key], 1, 1e9, 0);
     });
@@ -929,7 +948,8 @@
           setupIssue: /^[A-Za-z0-9_-]{1,40}-\d{1,9}$/.test(carrier.setupIssue || '') ? carrier.setupIssue : '',
           page: normalizePage(carrier.page),
           // the page that is about to be shown, and afterwards the one before it (see usedPage in intake.js)
-          other: normalizePage(carrier.other)
+          other: normalizePage(carrier.other),
+          past: normalizeTimes(carrier.past)
         },
         // website domains (host[:port]); older stores kept full origins, which cleanDomain turns into domains
         origins: (Array.isArray(f.origins) ? f.origins : []).map(cleanDomain).filter(function (d, i, all) {
@@ -950,6 +970,19 @@
       }
     });
     return store;
+  }
+
+  /**
+   * Label fields that get no other name for a while: { [field id]: until when }. `past` of a carrier: those of pages before
+   * `other`, which people may still have open. `claims` of the store: those that an update is about to rename.
+   */
+  function normalizeTimes(raw) {
+    var times = {};
+    Object.keys(isObject(raw) ? raw : {}).slice(0, 1000).forEach(function (id) {
+      var until = clampInt(raw[id], 0, 1e15, 0);
+      if (until && ENTITY_ID_RE.test(id)) times[id] = until;
+    });
+    return times;
   }
 
   function normalizePage(raw) {
@@ -1094,7 +1127,9 @@
         // pages with older code allowed links that are a little longer; URL_RE still limits them
         if (opts.canonical && field.input === 'url') limit = LIMITS.textMax;
         var text = error ? '' : cleanText(raw, LIMITS.textMax + 1, multiline);
-        if (!error && text.length > limit) error = 'tooLong';
+        // invisible characters that come along when an address is copied from a web page or a mail program
+        if (field.input === 'email') text = text.replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').trim();
+        if (!error && text.length > limit) error = field.options.length ? 'option' : 'tooLong';
         else if (!error && !text) {
           if (field.required) error = 'required';
         } else if (!error) {
@@ -1104,10 +1139,10 @@
             else if (!opts.canonical) error = emailProblem(text, !!field.target && field.target.kind === 'email') || null;
           } else if (field.input === 'number') {
             var number = opts.canonical ? (NUMBER_RE.test(text) ? text : null) : parseNumber(text, def.locale);
-            if (number === null) error = 'number';
+            if (number === null) error = tooManyDigits(text) ? 'digits' : 'number';
             else text = number;
           } else if (field.input === 'integer') {
-            if (!INTEGER_RE.test(text)) error = 'integer';
+            if (!INTEGER_RE.test(text)) error = !/^-?\d+$/.test(text) ? 'integer' : savedAsInteger(field) ? 'integerRange' : 'digits';
             // only on the page; the rule keeps such a number in the description instead of refusing the ticket
             else if (!opts.canonical && savedAsInteger(field) && !fitsInteger(text)) error = 'integerRange';
           } else if (field.input === 'date') {

@@ -21,14 +21,15 @@ import {
   viewHeading, keepFocus, keepInView, holdQuestions, put
 } from './ui.js';
 import { linkButtons, directLink } from './form-link.js';
-import { projectErrors, formStatus, onWebsite, savedText } from './model.js';
+import { projectErrors, formStatus, onWebsite, savedText, droppedText } from './model.js';
 import { linkTrouble, updateEntry, comparePage, addedBoxes, addedText } from './online-form.js';
 import { onlyHere, updatesRunning } from './label-fields.js';
 import { nameList } from './label-dialog.js';
 
 const FormCore = window.FormCore;
-const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
-const MAX_REV = 1e9;
+// more than the backup of a full store (MAX_STORE_CHARS in backend.js) in any script, also with line breaks
+const MAX_IMPORT_BYTES = 25 * 1024 * 1024;
+const MAX_REV = 1e6; // as in importForms (backend.js)
 
 function sortedForms(store) {
   return Object.keys(store.forms).map((key) => store.forms[key])
@@ -168,7 +169,7 @@ export function mountList(app) {
           onClick: (event, btn) => setStatus(form, paused ? 'live' : 'paused', btn)
         }) : null,
         h('span', { class: 'hf-muted hf-small hf-form-updated', text: updatedLine(form) }),
-        button('Delete', { id: actionId('delete'), variant: 'text', className: 'hf-btn-text-danger', describedBy: titleId, onClick: () => removeForm(form) })));
+        button('Delete', { id: actionId('delete'), variant: 'text', className: 'hf-btn-text-danger', describedBy: titleId, onClick: () => removeForm(form.key) })));
   }
 
   /** Problems of a stored form: a newer rule of the app, or fields and values that the project no longer has. */
@@ -305,7 +306,16 @@ export function mountList(app) {
     });
   }
 
-  async function removeForm(form) {
+  async function removeForm(key) {
+    let form = null;
+    try {
+      // the list may be from before another admin, or another window, published the form
+      await app.api.loadStore();
+      form = app.api.stored(key);
+    } catch (e) {
+      showError(e);
+      return;
+    }
     const title = form.def.title || form.key;
     const published = form.carrier.bound;
     const labels = onlyHere(app.store, form.key);
@@ -326,10 +336,19 @@ export function mountList(app) {
       returnFocus: () => el.querySelector('h1')
     });
     if (!ok) return;
+    const changed = {};
     try {
-      await app.api.write('form/delete', () => ({ key: app.api.stored(form.key).key }));
+      await app.api.write('form/delete', () => {
+        const now = app.api.stored(key);
+        // the admin agreed to delete a draft, or a form with another link
+        if (now.carrier.bound !== form.carrier.bound || now.carrier.uuid !== form.carrier.uuid) throw changed;
+        return { key };
+      });
     } catch (e) {
-      showError(e);
+      if (e === changed) {
+        rerender();
+        await removeForm(key);
+      } else showError(e);
       return;
     }
     let text = '"' + title + '" was deleted.';
@@ -356,7 +375,13 @@ export function mountList(app) {
 
   // ---------------------------------------------------------------- backup
 
-  function exportBackup() {
+  async function exportBackup() {
+    try {
+      await app.api.loadStore();
+    } catch (e) {
+      showError(e);
+      return;
+    }
     const forms = {};
     sortedForms(app.store).forEach((form) => {
       // rev and history let pages with the exported code keep working after a restore
@@ -371,7 +396,8 @@ export function mountList(app) {
     };
     const day = new Date().toISOString().slice(0, 10);
     const safeKey = app.project.key.replace(/[^A-Za-z0-9_-]/g, '') || 'project';
-    downloadText('helpdesk-forms-' + safeKey + '-' + day + '.json', JSON.stringify(backup, null, 2), 'application/json');
+    // without line breaks: with them, the file of a project with many versions is twice as large
+    downloadText('helpdesk-forms-' + safeKey + '-' + day + '.json', JSON.stringify(backup), 'application/json');
     announce('Backup downloaded.');
   }
 
@@ -429,14 +455,20 @@ export function mountList(app) {
 
   /** What a replaced form does differently with its answers. Nobody sees that on the form, and websites use it at once. */
   function destinationChanges(now, next) {
-    const values = (def) => def.presets.fields.map((f) => f.target.name + ': ' + [].concat(f.value).join(', '))
-      .concat(def.presets.tags.map((t) => 'tag "' + t.name + '"'));
+    const values = (def) => def.presets.fields.map((f) => ({ of: 'field ' + f.target.name, text: f.target.name + ': ' + [].concat(f.value).join(', ') }))
+      .concat(def.presets.tags.map((t) => ({ of: 'tag ' + t.name, text: 'the tag "' + t.name + '"' })));
     const had = values(now);
+    const gets = values(next);
+    // By the question that people read: a file can have any key for it.
+    const same = (list, field) => list.find((f) => f.key === field.key && f.label === field.label) || list.find((f) => f.label === field.label);
     return next.fields.map((field) => {
-      const old = now.fields.find((f) => f.key === field.key);
-      return old && savedText(old.target) !== savedText(field.target)
+      const old = same(now.fields, field);
+      if (!old) return '"' + field.label + '": new question, ' + savedText(field.target);
+      return savedText(old.target) !== savedText(field.target)
         ? '"' + field.label + '": ' + savedText(field.target) + ' (until now: ' + savedText(old.target) + ')' : '';
-    }).concat(values(next).filter((text) => had.indexOf(text) < 0).map((text) => 'Every ticket gets ' + text)).filter(Boolean);
+    }).concat(now.fields.filter((field) => !same(next.fields, field)).map((field) => '"' + field.label + '" is no longer asked'))
+      .concat(gets.filter((v) => !had.some((x) => x.text === v.text)).map((v) => 'Every ticket gets ' + v.text))
+      .concat(had.filter((v) => !gets.some((x) => x.of === v.of)).map((v) => 'Tickets no longer get ' + v.text)).filter(Boolean);
   }
 
   /** One form of the backup. `keepOlder`: the admin chose to keep older versions. */
@@ -459,7 +491,7 @@ export function mountList(app) {
 
   async function importFile(file) {
     if (file.size > MAX_IMPORT_BYTES) {
-      showMessage(errorNotice('This file is larger than 5 MB, so it is not a backup from this app.'));
+      showMessage(errorNotice('This file is larger than 25 MB, more than the forms of a project can take.'));
       keepInView(messages);
       return;
     }
@@ -521,12 +553,14 @@ export function mountList(app) {
     try {
       const res = await app.api.write('import', { forms, keepHistory: keepOlder });
       const warnings = res && Array.isArray(res.warnings) ? res.warnings.filter((w) => w && typeof w.message === 'string') : [];
+      const dropped = res && Array.isArray(res.dropped) ? res.dropped : [];
       const text = 'Imported ' + valid.length + (valid.length === 1 ? ' form.' : ' forms.') +
         (valid.some((i) => !i.exists) ? ' Publish the new ones to get their links.' : '');
       rerender();
-      showMessage(notice(warnings.length ? 'warning' : 'success',
+      showMessage(notice(warnings.length || dropped.length ? 'warning' : 'success',
         h('p', { text: text + (warnings.length ? ' Some settings do not fit this project; open the forms and fix them:' : '') }),
-        warnings.length ? h('ul', null, warnings.slice(0, 20).map((w) => h('li', { text: w.message }))) : null));
+        warnings.length ? h('ul', null, warnings.slice(0, 20).map((w) => h('li', { text: w.message }))) : null,
+        dropped.map((d) => h('p', { text: '"' + d.title + '": ' + droppedText(d.revs) }))));
       keepInView(messages);
       announce(text + (warnings.length ? ' Some settings do not fit this project. The list is above the forms.' : ''));
       // a replaced form keeps its link, which still shows the version from before: the cards say so now

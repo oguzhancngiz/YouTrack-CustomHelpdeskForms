@@ -116,7 +116,8 @@ function bindCarrier(issue, channel, store, payload) {
   const pending = Object.prototype.hasOwnProperty.call(store.pending, payload.f) ? store.pending[payload.f] : null;
   if (!form || !pending || pending.nonce !== payload.bind || pending.expires < Date.now()) return false;
   // the stored title went through cleanText (trimmed, at most LIMITS.title characters), so compare it the same way
-  const channelName = core.cleanText(attempt(() => channel.name, ''), core.LIMITS.title, false);
+  const cut = (text) => core.cleanText(text, core.LIMITS.title, false);
+  const channelName = cut(cut(attempt(() => channel.name, '')));
   if (!form.carrier.stamp || !channelName || channelName !== form.carrier.title) return false;
   const stamped = attempt(() => {
     channel.extensionProperties.hfCarrier = form.carrier.stamp;
@@ -386,12 +387,16 @@ function fill(issue, form, def, rev, values, own) {
   const kept = own.kept;
   const writes = [];
   const filled = Object.create(null);
+  const there = [];
   def.fields.forEach((field) => {
     if (!Object.prototype.hasOwnProperty.call(values, field.key) || !field.target) return;
     const value = values[field.key];
     if (field.target.kind === 'field') {
       filled[field.target.name.toLowerCase()] = true;
-      if (own.written(field)) return;
+      if (own.written(field)) {
+        there.push({ target: field.target, value: value, input: field.input, field: field, result: { done: true, lost: null } });
+        return;
+      }
       writes.push({
         target: field.target, value: value, input: field.input, field: field,
         text: core.displayValue(def, field, value), markdown: core.markdownValue(def, field, value)
@@ -406,7 +411,9 @@ function fill(issue, form, def, rev, values, own) {
     if (filled[preset.target.name.toLowerCase()] === true) return;
     writes.push({ target: preset.target, value: preset.value, input: '', field: null });
   });
-  writeFields(issue, writes).forEach((w) => {
+  writeFields(issue, writes);
+  there.forEach((w) => { w.result = finalResult(issue, w); });
+  writes.concat(there).forEach((w) => {
     if (w.field) {
       if (!w.result.done) kept.push(valueLine(def, w.field, w.value));
       else if (w.result.lost) kept.push(valueLine(def, w.field, w.result.lost));
@@ -462,9 +469,13 @@ function readBox(issue, field, projectField) {
     if (type === 'date and time') return { type: type, value: new Date(value).toISOString().slice(0, 19) + 'Z' };
     // the page has a plain text box for a list that is saved to a text field: accept it in any case
     const text = String(value);
-    const option = field.options.filter((item) => item.toLowerCase() === text.trim().toLowerCase())[0];
-    return { type: type, value: option || text };
+    return { type: type, value: anyCase(field, text) };
   }, null);
+}
+
+/** A choice typed into a plain text box, in any case. */
+function anyCase(field, text) {
+  return field.options.filter((item) => item.toLowerCase() === text.trim().toLowerCase())[0] || text;
 }
 
 /** The stamp of a label field (FormCore.labelField), or '' for every other custom field. */
@@ -665,8 +676,10 @@ function problemText(fields, lang, missing, wrong) {
   if (missing.length) parts.push(core.t(def.locale, 'srvRequired', { labels: missing.map((f) => f.label).join(', ') }));
   wrong.slice(0, 3).forEach((e) => {
     const field = core.fieldByKey(def, e.key);
-    const options = field.options.join(', ');
-    parts.push(field.label + ': ' + (e.code === 'option' && options.length <= 200 ? core.t(def.locale, 'srvOptions', { options: options })
+    const shown = field.options.slice();
+    while (shown.length > 1 && shown.join(', ').length > 1000) shown.pop();
+    const options = shown.join(', ') + (shown.length < field.options.length ? ', ' + core.t(def.locale, 'pageMoreOptions', { n: field.options.length - shown.length }) : '');
+    parts.push(field.label + ': ' + (e.code === 'option' ? core.t(def.locale, 'srvOptions', { options: options })
       : e.code === 'date' ? core.t(def.locale, 'srvDate') // typed into a text box (LABEL_TYPES)
       : core.fieldErrorMessage(def, field, e.code)));
   });
@@ -713,7 +726,7 @@ function intakePage(issue, form, answers, retry) {
     } else if (page.boxes.indexOf(field.key) < 0) {
       rest.push(field);
     } else if (kind === 'summary') {
-      data[field.key] = String(issue.summary || '');
+      data[field.key] = anyCase(field, String(issue.summary || ''));
       boxes.push(field);
     } else if (kind === 'description') {
       data[field.key] = typed;
@@ -739,9 +752,11 @@ function intakePage(issue, form, answers, retry) {
   const check = (fields, canonical) => core.validateSubmission(Object.assign({}, published, { fields: fields }), data, { canonical: canonical });
   // Answers in label fields are read as people type them ("2,5" in Turkish and German); values of other fields are in their stored form.
   const fromLabels = check(labeled, false);
-  const fromBoxes = check(boxes, true);
-  const values = Object.assign({}, fromLabels.values, fromBoxes.values);
-  const errors = fromLabels.errors.concat(fromBoxes.errors).sort((x, y) => place(x.key) - place(y.key));
+  const isTyped = (field) => field.target.kind === 'summary';
+  const fromBoxes = check(boxes.filter((f) => !isTyped(f)), true);
+  const fromSummary = check(boxes.filter(isTyped), false);
+  const values = Object.assign({}, fromLabels.values, fromBoxes.values, fromSummary.values);
+  const errors = fromLabels.errors.concat(fromBoxes.errors, fromSummary.errors).sort((x, y) => place(x.key) - place(y.key));
   const isMissing = (e) => REQUIRED_CODES.indexOf(e.code) >= 0;
   const missing = errors.filter(isMissing).map((e) => core.fieldByKey(shown, e.key));
   if (page.more && !typed) rest.filter((f) => f.required).forEach((f) => missing.push(f));

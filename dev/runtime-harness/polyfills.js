@@ -103,6 +103,8 @@
     getItem: function (k) { return Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null; },
     setItem: function (k, v) { store[k] = String(v); },
     removeItem: function (k) { delete store[k]; },
+    key: function (i) { return Object.keys(store)[i]; },
+    get length() { return Object.keys(store).length; },
     dump: function () { return store; }
   };
   try {
