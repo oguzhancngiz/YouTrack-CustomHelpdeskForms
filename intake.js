@@ -357,7 +357,7 @@ function calmTexts(issue, writes) {
       if (ours.indexOf(projectField.name.toLowerCase()) >= 0) return;
       attempt(() => {
         const text = issue.fields[projectField.name];
-        if (text && ACTIVE_RE.test(String(text))) issue.fields[projectField.name] = core.escapeMultiline(core.cleanText(text, core.LIMITS.textMax, true));
+        if (text && ACTIVE_RE.test(String(text))) issue.fields[projectField.name] = core.escapeMultiline(core.cleanText(text, core.LIMITS.envelope, true));
         return true;
       }, false);
     });
@@ -549,7 +549,7 @@ function givenAnswers(answers) {
 }
 
 function answerLine(answer) {
-  return '**' + core.escapeMarkdown(answer.label) + ':** ' + core.escapeMultiline(core.cleanText([].concat(answer.value).join(', '), core.LIMITS.textMax, true));
+  return '**' + core.escapeMarkdown(answer.label) + ':** ' + core.escapeMultiline(core.cleanText([].concat(answer.value).join(', '), core.LIMITS.envelope, true));
 }
 
 /**
@@ -604,15 +604,25 @@ function isFilled(issue, answers, place) {
 
 /**
  * The record of the page that a request came from. There are two while the online form changes, and afterwards for pages
- * that customers opened before: `other` counts when the answers stand where only that page puts them.
+ * that customers opened before: `other` counts when the answers stand where only that page puts them. Boxes of label fields
+ * and custom fields decide first: YouTrack's own editor adds the boxes "Summary" and "Description" to any page (addedBoxes in
+ * online-form.js), so a text there does not say which page it was.
  */
 function usedPage(issue, form, answers) {
   const { page, other } = form.carrier;
   if (!page || !other) return page || other;
+  if (!isUsable(form, other, page)) return page;
   const one = answerPlaces(issue, form, page);
   const two = answerPlaces(issue, form, other);
-  const only = (a, b) => a.some((place) => b.indexOf(place) < 0 && isFilled(issue, answers, place));
+  const only = (a, b, sure) => a.some((place) => b.indexOf(place) < 0 && (!sure || place.charAt(0) !== '(') && isFilled(issue, answers, place));
+  if (only(two, one, true) !== only(one, two, true)) return only(two, one, true) ? other : page;
   return only(two, one) && !only(one, two) ? other : page;
+}
+
+/** Whether a customer may still send page `other`: an update is under way, or the last one was not long ago. */
+function isUsable(form, other, page) {
+  if (other.until) return other.until > Date.now();
+  return other.next === true || isLater(form, other, page);
 }
 
 /** Whether page `a` was made after page `b`. "Saved to" can change without a new version: then only the later one has that field. */
@@ -675,7 +685,10 @@ function intakePage(issue, form, answers, retry) {
   const told = languageFor(form, published);
   if (form.status === 'paused') return refuse(form, 'paused', core.t(told, 'srvPaused'));
 
-  const typed = core.cleanText(issue.description, core.LIMITS.textMax, true);
+  // Nothing is ever cut without a word: a text that is too long is refused, here or with its field (validateSubmission).
+  const longest = core.LIMITS.envelope;
+  if ([issue.description, issue.summary].some((text) => String(text || '').length > longest)) return refuse(form, 'tooLong', core.t(told, 'tooLong', { max: longest }));
+  const typed = core.cleanText(issue.description, longest, true);
   const data = {};
   const types = Object.create(null);
   const sources = Object.create(null); // the custom fields of the boxes
@@ -743,12 +756,14 @@ function intakePage(issue, form, answers, retry) {
   };
   const wrong = errors.filter((e) => !isMissing(e) && unknown.indexOf(e) < 0 && (e.code !== 'option' || !isDefault(core.fieldByKey(shown, e.key))));
   if (missing.length || wrong.length) {
-    const problem = retry ? retry.problem : [missing.length ? 'required' : 'invalid', problemText(shown, told, missing, wrong)];
+    const problem = retry && retry.problem ? retry.problem : [missing.length ? 'required' : 'invalid', problemText(shown, told, missing, wrong)];
     // an update is under way, or its last step got lost: YouTrack may show the later page already
     const { other } = form.carrier;
-    if (!retry && other && isLater(form, other, page)) {
+    // The same when the earlier page was taken because of a text in an added box, which the present page does not need.
+    const next = page === other ? form.carrier.page : other;
+    if (!retry && next && (page === other || isLater(form, next, page))) {
       Object.keys(answers).forEach((stamp) => { answers[stamp].asked = false; });
-      return intakePage(issue, form, answers, { page: other, problem: problem });
+      return intakePage(issue, form, answers, { page: next, problem: page === other ? null : problem });
     }
     // A page that was open before the last update does not have a question, or its box, that is new since then. Or the
     // answer stands in the box that it had there, which belongs to another question now.
@@ -768,9 +783,14 @@ function intakePage(issue, form, answers, retry) {
     if (known.length) values[e.key] = known;
     return valueLine(def, field, names.filter((name) => known.indexOf(name) < 0));
   });
+  // YouTrack's own editor puts a required box "Summary" on a page that has none (addedBoxes in online-form.js). What people
+  // write there is an answer, too. Without another summary it simply stays the summary of the ticket.
+  const summary = core.composeSummary(shown, values);
+  const extra = boxes.some((field) => field.target.kind === 'summary') ? '' : core.cleanText(issue.summary, longest, false);
+  const extraLine = extra && summary && extra !== summary ? ['**' + core.t(def.locale, 'srvSummary') + ':** ' + core.escapeMultiline(extra)] : [];
   fill(issue, form, shown, page.rev, values, {
     // answers that this version does not ask for: the page was open since before a change
-    kept: unknownLines.concat(givenAnswers(answers).filter((a) => !a.asked).map(answerLine)),
+    kept: extraLine.concat(unknownLines, givenAnswers(answers).filter((a) => !a.asked).map(answerLine)),
     text: typed && !typedIn ? core.escapeMultiline(typed) : '',
     // texts are written again, cleaned and escaped like those from the app's own pages
     written: (field) => types[field.key] !== undefined && types[field.key] !== 'string' && types[field.key] !== 'text'

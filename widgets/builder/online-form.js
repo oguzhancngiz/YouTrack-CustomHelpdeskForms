@@ -237,6 +237,27 @@ export function comparePage(store, form, info, fields) {
   return { current, content, plan };
 }
 
+const ADDED = { [BLOCK_TYPES.summary]: 'Summary', [BLOCK_TYPES.description]: 'Description' };
+
+/**
+ * The names of the boxes that YouTrack's own editor has put on the direct link. It saves as soon as somebody opens it with
+ * "Edit form", without a click on anything, and adds the boxes "Summary" and "Description" to a form that does without them
+ * (verified). `content`: what the page should show. Empty when the page is another one for a reason of its own: then the
+ * link is simply not up to date.
+ */
+export function addedBoxes(form, info, content) {
+  if (!content || pageRecord(form.carrier.page) !== pageRecord(content.page)) return [];
+  const wanted = content.blocks.map((block) => block.type);
+  return inOrder(info).filter((block) => ADDED[block.type] && wanted.indexOf(block.type) < 0).map((block) => ADDED[block.type]).sort().reverse();
+}
+
+/** What addedBoxes means for the people who open the link. */
+export function addedText(names) {
+  const boxes = names.map((name) => '"' + name + '"').join(' and ');
+  return 'The direct link also shows ' + (names.length > 1 ? 'the boxes ' : 'the box ') + boxes + '. YouTrack adds ' + (names.length > 1 ? 'them' : 'it') +
+    ' when somebody opens "Edit form" in Online Forms. Change this form only here.';
+}
+
 /** The progress of makeLabelFields as a text. */
 export function stepText(step) {
   return step.title ? 'Changing the field "' + step.title + '"…' : 'Adding fields to the project (' + (step.done + 1) + ' of ' + step.of + ')…';
@@ -244,12 +265,14 @@ export function stepText(step) {
 
 /**
  * What is wrong with the direct link of a connected form: 'gone' (its online form was deleted in YouTrack), 'off' (it is
- * turned off there), 'old' (it does not show the present version), or ''. `info`: the online form as it is now, or null.
+ * turned off there), 'boxes' (YouTrack's editor added boxes, see addedBoxes), 'old' (it does not show the present version), or
+ * ''. `info`: the online form as it is now, or null.
  */
 export function linkTrouble(store, form, info, fields) {
   if (!info) return 'gone';
   if (info.disabled) return 'off';
-  return comparePage(store, form, info, fields).current ? '' : 'old';
+  const { current, content } = comparePage(store, form, info, fields);
+  return current ? '' : addedBoxes(form, info, content).length ? 'boxes' : 'old';
 }
 
 /**

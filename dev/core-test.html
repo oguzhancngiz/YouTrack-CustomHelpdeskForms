@@ -542,6 +542,18 @@ async function run(M, P) {
     return P.pageContent({ def, labels: true, history: [], carrier: {}, rev: 1 }, { blocks: [] }, site).blocks[0].description;
   }), ['', 'E-posta adresiniz', 'E-POSTA', 'Mail adresi', 'Work email', 'Ihre E-Mail-Adresse', '', '']);
 
+  // ---- YouTrack's own editor adds boxes as soon as it opens
+  {
+    const def = C.normalizeDefinition({ title: 'T', locale: 'en', fields: small.fields.slice(0, 1) }).def;
+    const form = { def, labels: true, history: [], carrier: { page: null }, rev: 1 };
+    const content = P.pageContent(form, { blocks: [] }, site);
+    form.carrier.page = content.page;
+    const online = (types) => ({ title: 'T', confirmationText: content.confirmationText, blocks: types.map((type, ordinal) => ({ id: String(ordinal), type, ordinal, text: '', description: '', fieldId: '' })) });
+    const says = (types, more) => P.addedBoxes(Object.assign({}, form, more), online(types), content);
+    eq('added boxes: named', [says(['DescriptionFeedbackBlock', 'SummaryFeedbackBlock', 'EmailFeedbackBlock']), says(['EmailFeedbackBlock', 'DescriptionFeedbackBlock']), says(['EmailFeedbackBlock'])], [['Summary', 'Description'], ['Description'], []]);
+    eq('added boxes: not when the page is an earlier one anyway', says(['SummaryFeedbackBlock', 'EmailFeedbackBlock'], { carrier: { page: null } }), []);
+  }
+
   // ---- security review
   eq('mentions are broken up after every sign', ['@admin', '.@admin', '_@admin', '%@admin', '+@admin', '-@admin', 'a.@admin', '@@admin', '(@şükrü', 'x@admin', 'jane@example.com', 'a @ b'].map((x) => C.escapeMarkdown(x).replace(/\u200b/g, '|').replace(/\\/g, '')),
     ['@|admin', '.@|admin', '_@|admin', '%@|admin', '+@|admin', '-@|admin', 'a.@|admin', '@@|admin', '(@|şükrü', 'x@admin', 'jane@example.com', 'a @ b']);

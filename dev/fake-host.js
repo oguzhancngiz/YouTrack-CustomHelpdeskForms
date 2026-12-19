@@ -638,6 +638,15 @@
 
   window.YTApp = { locale: 'en', entity: { id: PROJECT.id, key: PROJECT.key, name: PROJECT.name }, register: async () => host };
 
+  /** Like YouTrack's own editor of an online form, which saves as soon as it opens. */
+  function openEditor() {
+    feedbackForms.forEach((ff) => {
+      const has = (type) => ff.blocks.some((b) => b.$type === type);
+      const add = ['DescriptionFeedbackBlock', 'SummaryFeedbackBlock'].filter((type) => !has(type)).map((type) => ({ id: '999-' + entitySeq++, $type: type }));
+      ff.blocks = add.concat(ff.blocks.slice().sort((a, b) => a.ordinal - b.ordinal)).map((b, ordinal) => Object.assign(b, { ordinal }));
+    });
+  }
+
   // ---------------------------------------------------------------- dev toolbar
 
   function devButton(label, onClick) {
@@ -688,6 +697,7 @@
         });
         say('Product and Affected version have new ids, Priority is now called Urgency.');
       }),
+      devButton('Open "Edit form" in YouTrack', () => { openEditor(); say('YouTrack\'s editor added its boxes to every online form.'); }),
       devButton('Delete the online forms that carry a form', () => {
         const used = new Set(Object.keys(store.forms).map((k) => store.forms[k].carrier.formId).filter(Boolean));
         let deleted = 0;

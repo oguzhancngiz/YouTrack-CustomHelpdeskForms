@@ -29,7 +29,7 @@ import {
 } from './publish-carrier.js';
 import { readPageUrl, linkButtons, directLink } from './form-link.js';
 import { formStatus, onSite } from './model.js';
-import { updateEntry, comparePage, stepText, boxProblem, emailLabelPlace } from './online-form.js';
+import { updateEntry, comparePage, stepText, boxProblem, emailLabelPlace, addedBoxes, addedText } from './online-form.js';
 import { makeLabelFields, inTurn, onlyHere, updatesRunning, dateBoxes } from './label-fields.js';
 import {
   labelFacts, labelChoice, confirmOnlyLabels, confirmBothNames, approvalText, stoppedNotice, nameList, dateWarning
@@ -81,6 +81,7 @@ export function mountPublish(app, params) {
     captchaError: null,
     // whether the direct link shows the current version (null: not known yet)
     entryCurrent: null,
+    added: [], // the boxes that YouTrack's own editor put on the page (addedBoxes)
     // why the last update of the page failed
     updateError: '',
     // the fields that YouTrack's page cannot show in a box of their own
@@ -170,9 +171,9 @@ export function mountPublish(app, params) {
     }
     if ((pub.entryCurrent === false || !f.carrier.page) && !pub.stopped) {
       list.push({ stops: !f.carrier.page, text: (f.carrier.page
-        ? 'This link still shows an earlier version of the form.'
+        ? pub.added.length ? addedText(pub.added) : 'This link still shows an earlier version of the form.'
         : 'This link does not work yet: its page does not have your fields.') + (pub.updateError ? ' ' + pub.updateError : ''),
-      action: ['hf-entry-update', 'Update direct link', () => updateLink()] });
+      action: ['hf-entry-update', !pub.added.length ? 'Update direct link' : pub.added.length > 1 ? 'Remove them' : 'Remove it', () => updateLink()] });
     }
     return list;
   }
@@ -908,11 +909,12 @@ export function mountPublish(app, params) {
       return; // nothing can be said without the fields of the project
     }
     if (pub.destroyed || !form() || pub.setup.phase === 'running') return;
-    const before = JSON.stringify([pub.entryCurrent, pub.rest.map((x) => x.key)]);
+    const before = JSON.stringify([pub.entryCurrent, pub.added, pub.rest.map((x) => x.key)]);
     const { current, content } = comparePage(app.store, form(), info, fields);
     pub.entryCurrent = current;
+    pub.added = current ? [] : addedBoxes(form(), info, content);
     pub.rest = content ? content.rest : [];
-    if (JSON.stringify([pub.entryCurrent, pub.rest.map((x) => x.key)]) !== before) renderAll();
+    if (JSON.stringify([pub.entryCurrent, pub.added, pub.rest.map((x) => x.key)]) !== before) renderAll();
   }
 
   /** The fields of the project, to say which ones the app has to add. */

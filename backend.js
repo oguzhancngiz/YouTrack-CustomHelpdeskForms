@@ -474,6 +474,9 @@ function forgetSetup(ctx) {
  * Records what YouTrack's own page of the connected online form shows now (Page in form-core.js). The builder calls it
  * after it filled that page; until then, requests from the page are checked against the version it showed before.
  */
+// A page that a customer opened before an update is sent within a day. Later, its record would only confuse the rule.
+const OPEN_PAGE_MS = 24 * 60 * 60 * 1000;
+
 function setPage(ctx) {
   const stampOf = (name) => {
     const field = ctx.project.findFieldByName(name);
@@ -499,10 +502,12 @@ function setPage(ctx) {
     if (!labels.every((label) => label.stamp)) return changed;
     // `next`: the builder is about to show this page. The rule knows both until the change is through, and afterwards it
     // still knows the one before, for pages that customers opened earlier.
+    delete page.next;
+    delete page.until;
     if (req.next === true) {
-      form.carrier.other = page;
+      form.carrier.other = Object.assign({}, page, { next: true });
     } else if (!sameDefinition(page, form.carrier.page)) {
-      form.carrier.other = form.carrier.page;
+      form.carrier.other = form.carrier.page && Object.assign({}, form.carrier.page, { until: Date.now() + OPEN_PAGE_MS });
       form.carrier.page = page;
     }
     return null;

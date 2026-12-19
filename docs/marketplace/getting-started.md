@@ -31,6 +31,7 @@ Custom Helpdesk Forms needs YouTrack 2026.3 or later and a helpdesk project. An 
 
 - **"Not working" or a yellow notice in the list:** the notice says what is wrong, for example that somebody turned off or deleted the online form, and has the button that repairs it.
 - **"The project changed, so some answers are not saved where you chose":** somebody renamed or removed a project field or one of its values. Tickets still arrive, with these answers in the description. Click **Fix this form**.
+- **The link also shows "Summary" and "Description":** somebody opened the form with **Edit form** in **Online Forms**. YouTrack's editor adds these boxes as soon as it opens, without a click on Save. Click **Remove them** in the list of forms, and change your forms only in **Custom forms**.
 - **The link still shows an earlier version:** a request was not approved. Click **Update direct link** and approve it.
 
 ## Before you remove the app

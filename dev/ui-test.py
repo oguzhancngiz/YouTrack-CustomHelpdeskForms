@@ -208,6 +208,44 @@ def publish(t):
     t.eq('another link turns off the one before', [off[before], off[t.store()['forms']['contact-us']['carrier']['uuid']]], [True, False])
 
 
+def boxes(t):
+    """Somebody opened YouTrack's own editor, which adds "Summary" and "Description" at once."""
+    p = t.page
+    p.until("document.querySelector('.hf-form-card .hf-badge').innerText === 'Not working'")
+    p.click('Update direct link', 0.4)
+    p.until("document.querySelector('.hf-form-card .hf-badge').innerText === 'Published'")
+    p.click('Share', 0.6)
+    p.until("document.getElementById('hf-look-change')")
+    p.click('Show only my labels', 0.5)
+    p.answer(0.6)
+    p.until("/It shows only your labels/.test(document.body.innerText)", 20)
+    t.dev('Open "Edit form"')
+    p.click('All forms', 0.6)
+    p.until("/also shows the boxes/.test(document.querySelector('.hf-form-card').innerText)")
+    t.eq('boxes of YouTrack are named', ['"Summary" and "Description"' in t.text('.hf-form-card'), t.text('.hf-badge')], [True, 'Published'])
+    p.click('Share', 0.6)
+    p.until("/also shows the boxes/.test(document.body.innerText)")
+    t.eq('the share page says it, too', t.text('#hf-entry-update'), 'Remove them')
+    p.click('All forms', 0.6)
+    p.until("/also shows the boxes/.test(document.querySelector('.hf-form-card').innerText)")
+    p.click('Remove them', 0.5)
+    p.until("!/also shows the boxes/.test(document.body.innerText)")
+    t.eq('one click removes them', 'shows its latest version' in t.text('.hf-messages'), True)
+    # with two forms, one click is enough for both
+    p.click('New form', 0.5)
+    p.click('Save and publish', 1)
+    p.click('css:#hf-carrier-create', 0.5)
+    p.until("/The link is ready/.test(document.body.innerText)", 25)
+    t.dev('Open "Edit form"')
+    p.click('All forms', 0.6)
+    p.until("document.getElementById('hf-boxes-all')")
+    t.eq('one button for all links', t.text('#hf-boxes-all'), 'Remove them from all 2 links')
+    t.shot('boxes')
+    p.click('css:#hf-boxes-all', 0.5)
+    p.until("!/YouTrack adds (them|it) when/.test(document.body.innerText)", 15)
+    t.eq('all are as designed', [t.text('.hf-messages'), p.js("document.querySelectorAll('.hf-form-card .hf-notice-warning').length")], ['The direct links of 2 forms show only your fields again.', 1])
+
+
 def forms(t):
     p = t.page
     p.until("document.querySelector('.hf-form-card .hf-badge').innerText === 'Not working'")
@@ -339,7 +377,7 @@ def together(t):
 
 
 def main():
-    parts = {'editor': editor, 'publish': publish, 'list': forms, 'together': together}
+    parts = {'editor': editor, 'publish': publish, 'list': forms, 'boxes': boxes, 'together': together}
     chosen = [a for a in sys.argv[1:] if a in parts] or list(parts)
     url = serve()
 

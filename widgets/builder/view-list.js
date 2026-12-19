@@ -22,7 +22,7 @@ import {
 } from './ui.js';
 import { linkButtons, directLink } from './form-link.js';
 import { projectErrors, formStatus, onWebsite, savedText } from './model.js';
-import { linkTrouble, updateEntry } from './online-form.js';
+import { linkTrouble, updateEntry, comparePage, addedBoxes, addedText } from './online-form.js';
 import { onlyHere, updatesRunning } from './label-fields.js';
 import { nameList } from './label-dialog.js';
 
@@ -65,9 +65,10 @@ export function mountList(app) {
   const el = h('section', { class: 'hf-view', attrs: { 'aria-labelledby': 'hf-list-title' } });
   const messages = h('div', { class: 'hf-messages' });
   const listArea = h('div');
-  // what is wrong with the direct links: form key → 'gone' | 'off' | 'old' (linkTrouble)
+  // what is wrong with the direct links: form key → 'gone' | 'off' | 'boxes' | 'old' (linkTrouble)
   const trouble = new Map();
-  const stopped = (form) => form.carrier.bound && form.status !== 'paused' && (!form.carrier.page || (trouble.has(form.key) && trouble.get(form.key) !== 'old'));
+  const added = new Map(); // form key → the names of the boxes, for 'boxes'
+  const stopped = (form) => form.carrier.bound && form.status !== 'paused' && (!form.carrier.page || ['gone', 'off'].indexOf(trouble.get(form.key)) >= 0);
   const fileInput = h('input', {
     type: 'file', accept: '.json,application/json', class: 'hf-sr-only', tabIndex: -1,
     attrs: { 'aria-hidden': 'true' }
@@ -110,7 +111,11 @@ export function mountList(app) {
       put(listArea, emptyState());
       return;
     }
+    const touched = forms.filter((form) => trouble.get(form.key) === 'boxes');
     put(listArea,
+      touched.length > 1 ? notice('warning',
+        h('p', { text: touched.length + ' links also show boxes of YouTrack, such as "Description". YouTrack adds them when somebody opens "Edit form" in Online Forms. Change your forms only here.' }),
+        h('p', null, button('Remove them from all ' + touched.length + ' links', { id: 'hf-boxes-all', small: true, variant: 'primary', onClick: (event, btn) => updatePages(touched, btn) }))) : null,
       h('ul', { class: 'hf-forms', attrs: { 'aria-label': 'Forms' } }, forms.map(formCard)),
       h('div', { class: 'hf-row hf-list-foot' },
         button('Export backup', { id: 'hf-export', small: true, variant: 'text', onClick: exportBackup }),
@@ -229,23 +234,26 @@ export function mountList(app) {
     const text = {
       gone: 'The direct link no longer works: its online form was deleted in YouTrack.',
       off: 'The direct link does not work: its online form is turned off in YouTrack.',
+      boxes: addedText(added.get(form.key) || ['Summary', 'Description']),
       old: form.carrier.page
         ? 'The direct link still shows an earlier version of this form.'
         : 'The direct link does not work yet: its page does not have your fields.'
     }[what];
     return notice('warning',
       h('p', { text }),
-      h('p', null, what === 'old'
-        ? button('Update direct link', { id: actionId('update'), small: true, variant: 'primary', onClick: (event, btn) => updatePage(form, btn) })
+      h('p', null, what === 'old' || what === 'boxes'
+        ? button(what === 'old' ? 'Update direct link' : (added.get(form.key) || []).length === 1 ? 'Remove it' : 'Remove them', { id: actionId('update'), small: true, variant: 'primary', onClick: (event, btn) => updatePages([form], btn) })
         : button('Repair the link', { id: actionId('repair'), small: true, variant: 'primary', describedBy: 'hf-form-' + form.key, onClick: () => app.go('publish', { key: form.key }) })));
   }
 
-  async function updatePage(form, btn) {
+  /** Brings the links of these forms up to date, one after the other. It ends at the first that fails. */
+  async function updatePages(forms, btn) {
     await withBusy(btn, async () => {
       const release = holdQuestions();
       try {
-        await updateEntry(app, form.key);
-        const text = 'The direct link of "' + (form.def.title || form.key) + '" shows its latest version.';
+        for (const form of forms) await updateEntry(app, form.key);
+        const text = forms.length > 1 ? 'The direct links of ' + forms.length + ' forms show only your fields again.'
+          : 'The direct link of "' + (forms[0].def.title || forms[0].key) + '" shows its latest version.';
         showMessage(notice('success', h('p', { text })));
         announce(text);
       } catch (e) {
@@ -259,7 +267,8 @@ export function mountList(app) {
 
   /** Finds the forms whose direct link does not work or is not up to date (`trouble`). */
   async function checkPages() {
-    await updatesRunning(); // the admin may have left the editor while it was bringing a link up to date
+    // the admin may have left the editor, or this list, while links were brought up to date, one after the other
+    while (updatesRunning()) await updatesRunning();
     const forms = sortedForms(app.store).filter((f) => f.carrier.bound);
     if (!forms.length || !app.cache.fields) return;
     let carriers = [];
@@ -271,8 +280,10 @@ export function mountList(app) {
     const before = JSON.stringify(Array.from(trouble));
     trouble.clear();
     forms.forEach((f) => {
-      const what = linkTrouble(app.store, f, carriers.find((c) => c.uuid === f.carrier.uuid) || null, app.cache.fields);
+      const info = carriers.find((c) => c.uuid === f.carrier.uuid) || null;
+      const what = linkTrouble(app.store, f, info, app.cache.fields);
       if (what) trouble.set(f.key, what);
+      if (what === 'boxes') added.set(f.key, addedBoxes(f, info, comparePage(app.store, f, info, app.cache.fields).content));
     });
     if (JSON.stringify(Array.from(trouble)) !== before && el.isConnected) rerender();
   }
@@ -540,7 +551,7 @@ export function mountList(app) {
       title: 'How custom forms work',
       content: [
         wayToTicket(),
-        h('p', { text: 'Published forms also appear in Online Forms. Change them only here: the app replaces what you change there.' }),
+        h('p', { text: 'Published forms also appear in Online Forms. Change them only here: the app replaces what you change there. Do not open "Edit form" there: YouTrack adds the boxes "Summary" and "Description" as soon as its editor opens.' }),
         h('p', { text: 'YouTrack asks before the app changes the project. With "Approve and don\'t ask again" it asks once for each kind of change. An administrator can approve this for ' +
           'everyone in Administration > Apps > Custom Helpdesk Forms > Access.' }),
         h('p', { text: 'Before you remove this app or turn it off, open Share for every form and change the link back to YouTrack\'s names, or turn off its online form. ' +
@@ -551,7 +562,7 @@ export function mountList(app) {
   }
 
   const intro = h('p', { class: 'hf-muted', text: 'Each request becomes a ticket in ' + (app.project.name || 'this project') + '. ' +
-    'Online Forms shows the same forms: change them only here.' });
+    'Online Forms shows the same forms. Change them only here: YouTrack\'s "Edit form" adds boxes of its own.' });
   const toolbar = h('div', { class: 'hf-row hf-toolbar' },
     button('New form', { id: 'hf-new', variant: 'primary', onClick: newForm }),
     button('How it works', { variant: 'text', onClick: showHelp }));

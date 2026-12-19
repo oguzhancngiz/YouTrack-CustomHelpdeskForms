@@ -12,6 +12,9 @@ YouTrack's online forms show YouTrack's names: "Summary", "Description" and the 
 **What does the app add to our project?**
 For each published form, an online form with the same title, which you also see in **Online Forms**, and one ticket that the setup creates and that you can delete. If the direct link shows only your labels, also one custom field for each label and one user group without members. YouTrack writes the name of a custom field next to its box, so this is the only way to show your labels there. The fields carry the answers to the place you chose and are then emptied. They are private and visible only to the empty group, so neither agents nor customers see them on tickets. You can see the list of fields before they are added. If you do not want them, choose **My labels and YouTrack's names**: the page then shows your labels above YouTrack's own names.
 
+**Can I edit the form in Online Forms, too?**
+Change it only in **Custom forms**. YouTrack's own editor (**Edit form** in **Online Forms**) saves as soon as it opens and adds the boxes "Summary" and "Description" to a form that does without them. The list in **Custom forms** then says so and removes them with one click. Until then nothing is lost: what people write into these boxes goes into the description of the ticket.
+
 **Why does YouTrack ask me to approve requests?**
 The app changes your project with your access rights, and YouTrack asks before an app does that. The question appears at the top of the page. **Approve and don't ask again** answers it once for each kind of change. An administrator can approve the requests for everyone in **Administration > Apps > Custom Helpdesk Forms > Access**.
 

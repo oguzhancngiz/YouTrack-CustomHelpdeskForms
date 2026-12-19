@@ -203,6 +203,8 @@
 
   // ---------------------------------------------------------------- YouTrack's own page of the online form
   /** Sends values through the boxes of YouTrack's page: `set` is what YouTrack already put into the custom fields. */
+  /** The record of an earlier page as it is right after an update. `settled`: as versions before 1.6.1 left it. */
+  const recent = (other) => (other && !other.settled && other.until === undefined ? Object.assign({ until: Date.now() + 9e6 }, other) : other);
   function page(opts) {
     const project = makeProject(opts.spec || {});
     const plan = C.pagePlan(opts.def, opts.usable);
@@ -212,7 +214,7 @@
     const shows = opts.page === null ? null : Object.assign({ rev: opts.rev || 1, boxes: opts.labels ? keys : plan.boxes, more: !opts.labels && plan.rest.length > 0,
       fields: Object.keys(labels).reduce((all, key) => Object.assign(all, { [key]: { id: '5-1', name: labels[key], stamp: 'labelstamp' + key + 'x' } }), {}) }, opts.page);
     project.extensionProperties.hfStore = JSON.stringify({ rev: 1, forms: { test: {
-      rev: opts.rev || 1, status: opts.status, def: opts.current || opts.def, history: opts.history || [], carrier: Object.assign({ page: shows, other: opts.other }, carrier)
+      rev: opts.rev || 1, status: opts.status, def: opts.current || opts.def, history: opts.history || [], carrier: Object.assign({ page: shows, other: recent(opts.other) }, carrier)
     } } });
     const issue = makeIssue(project, opts.spec || {}, opts.set);
     issue.channel = { name: 'C', extensionProperties: { hfCarrier: opts.stamp === undefined ? 'carrierstamp12' : opts.stamp } };
@@ -363,6 +365,31 @@
   const autoSite = (l, data) => { const r = submit({ spec: {}, def: autoDef, l, data }); return r.refused || r.text; };
   eq('auto: a website says what the person saw', [autoSite('de', { n: 'x' }), autoSite(undefined, { n: 'x' })], ['de', 'en'].map((l) => 'REFUSED ' + C.formatError('invalid', ['n'], C.t(l, 'srvInvalid', { labels: 'Total' }))));
   eq('auto: a website request', autoSite('de', { n: '12.5', c: true }), '**Total:** 12\\.5  \n**News:** Yes');
+  // ---- YouTrack's own editor put "Summary" and "Description" on a page that shows only the labels
+  const addedPage = (more) => { const r = page(Object.assign({ spec: { Name: carry('s', 'string', 'Name') }, def: define([]), labels: { s: 'Name' }, set: { Name: 'Emma' } }, more)); return r.s === undefined ? r : [r.s, r.text]; };
+  eq('added boxes: what people write there is kept', [addedPage({ s: 'Printer *broken*', d: 'It is [red](x)' }), addedPage({ s: '', d: '' }), addedPage({ s: 'Emma', d: '' })],
+    [['Emma', 'It is \\[red\\](x) | **Summary:** Printer \\*broken\\*'], ['Emma', ''], ['Emma', '']]);
+
+  // ---- two page records, and boxes that only YouTrack's editor added (review of 1.6.1)
+  const KVKK = { key: 'ok', label: 'KVKK', input: 'checkbox', required: true, target: { kind: 'line' } };
+  const PROD = field('p', 'text', 'Prod', 'string', { label: 'Product', required: true });
+  const labelSpec = { Ls: carry('s', 'string', 'Subject'), Lo: carry('ok', 'enum[1]', 'KVKK', { values: ['Yes'] }) };
+  const names = (more) => Object.assign({ rev: 1, boxes: ['email', 's'], more: true, fields: {}, own: {} }, more);
+  const touched = (other, more) => page(Object.assign({ spec: labelSpec, def: define([KVKK]), labels: { s: 'Ls', ok: 'Lo' }, s: 'Printer', d: 'broken', other }, more));
+  const missing = 'REFUSED Fill in these fields: Subject, KVKK.';
+  eq('two pages: required answers are asked for, whatever stands in the added boxes', [touched(null), touched(names({ until: 1 })), touched(names({ settled: true }))].map((r) => String(r).slice(0, missing.length)), [missing, missing, missing]);
+  eq('two pages: a page opened before the update still counts for a day', [touched(names({ until: Date.now() + 9e6 })), touched(names({ next: true }))].map((r) => r.s), ['Printer', 'Printer']);
+  const gone2 = { spec: { Prod: { type: 'string' } }, def: define([]), history: [{ rev: 1, def: define([MESSAGE, PROD]) }], rev: 2, page: { rev: 2 }, other: { rev: 1, boxes: ['email', 's', 'm', 'p'], more: false, fields: {}, own: { p: 'Prod' }, until: Date.now() + 9e6 } };
+  eq('two pages: a question that is gone is not asked for', (({ s, text }) => [s, text])(page(Object.assign({ s: 'Hi', d: 'my text' }, gone2))), ['Hi', 'my text']);
+  const swapped = { spec: { Ls: carry('s', 'string', 'Subject') }, def: define([]), page: { rev: 1, boxes: ['email', 's'], more: false, fields: {} }, set: { Ls: 'Emma' }, s: 'Extra' };
+  swapped.other = { rev: 1, boxes: ['email', 's'], more: false, fields: { s: { id: '5-1', name: 'Ls', stamp: 'labelstampsx' } }, own: {}, next: true };
+  eq('two pages: label fields say which page it was', (({ s, text }) => [s, text])(page(swapped)), ['Emma', '**Summary:** Extra']);
+  const long = 'x'.repeat(25000) + ' END';
+  eq('long texts: kept to the end or refused, never cut', [addedPage({ s: '', d: long })[1].slice(-4), page({ def: define([MESSAGE]), d: long }).slice(0, 60), String(addedPage({ s: '', d: 'x'.repeat(100001) })).slice(0, 40)],
+    [' END', 'REFUSED Message: Shorten this text to 5000 characters or fewer.'.slice(0, 60), 'REFUSED Shorten this text to 100000 char']);
+  eq('added boxes: in the language of the ticket', addedPage({ s: 'Drucker', d: '', def: Object.assign({}, define([]), { locale: 'de' }) })[1], '**Zusammenfassung:** Drucker');
+  eq('added boxes: a web address stays whole', addedPage({ s: 'see https://x.com/my_file_2', d: '' })[1], '**Summary:** see <https://x.com/my_file_2>');
+
   // ---- requests made by hand (security review)
   const raw = (json, more) => { const project = makeProject((more && more.spec) || {}); project.extensionProperties.hfStore = JSON.stringify({ rev: 1, forms: { test: Object.assign({ rev: 1, def: define([]), carrier }, more && more.form) } });
     const issue = makeIssue(project, (more && more.spec) || {}); issue.channel = { name: 'C', extensionProperties: { hfCarrier: 'carrierstamp12' } }; issue.reporter = { email: 'a@b.co' };

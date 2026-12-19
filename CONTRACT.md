@@ -62,6 +62,10 @@ envelope and error tags. Read it first. Never duplicate its rules elsewhere: cal
   `id` are kept, and an unknown `id` is dropped without an error. A `CustomFieldFeedbackBlock` needs
   `projectField: {id, $type}`. User fields are refused.
 - The Summary and Description blocks are not needed: a request without them is accepted, with or without a summary.
+- YouTrack's own editor (`/admin/project/{key}/form/{formId}`, "Edit form" in Online Forms) sends a `POST` for the form as soon as
+  it opens and puts a Description and a Summary block at the top when they are missing (measured). Nothing in the form prevents
+  that. `addedBoxes` in online-form.js finds them, the builder offers to remove them, and the rule keeps what people write there
+  ("Summary" becomes a line of the description when the form has a summary of its own).
 - With a block for a project field that must not be empty and has no default, YouTrack refuses every request that leaves
   the field empty, also one from a website (`400 {"error": "Field required"}`); see `boxProblem`.
 - A conditional field shows on the page only when the field of its condition is there, too, and has the right value.
@@ -122,6 +126,9 @@ hold the answers (`usedPage`), and tries a later `other` (`isLater`) before it r
 every moment of an update and from pages that were opened earlier, unless the new version requires an answer that the earlier
 page did not ask for: then the message says to reload the page. `last` has the last version of every deleted form: a form with
 the same key, new or from a backup, goes on counting, so that old website code does not fit by accident.
+The page before the last update counts for a day (`until`); `next` marks one that an update is about to show. Label fields and
+custom fields decide first which of the two a request came from, because YouTrack's own editor can add the boxes "Summary" and
+"Description" to any page. Texts are never cut: what is too long is refused with a message.
 
 ## Label fields
 

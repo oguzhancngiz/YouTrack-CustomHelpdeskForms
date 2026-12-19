@@ -243,6 +243,7 @@
       srvEmail: 'Enter a valid email address.',
       srvSpam: 'Your request could not be sent. Reload the page and try again.',
       srvTooFast: 'Wait a few seconds, then send the form again.',
+      srvSummary: 'Summary',
       srvSubmittedVia: 'Sent with the form "{title}" (version {rev}).'
     },
     tr: {
@@ -305,6 +306,7 @@
       srvEmail: 'Geçerli bir e-posta adresi girin.',
       srvSpam: 'Talebiniz gönderilemedi. Sayfayı yenileyip tekrar deneyin.',
       srvTooFast: 'Birkaç saniye bekleyip formu tekrar gönderin.',
+      srvSummary: 'Özet',
       srvSubmittedVia: '"{title}" formuyla gönderildi (sürüm {rev}).'
     },
     de: {
@@ -367,6 +369,7 @@
       srvEmail: 'Geben Sie eine gültige E-Mail-Adresse ein.',
       srvSpam: 'Ihre Anfrage konnte nicht gesendet werden. Laden Sie die Seite neu und versuchen Sie es erneut.',
       srvTooFast: 'Warten Sie einige Sekunden und senden Sie das Formular dann erneut.',
+      srvSummary: 'Zusammenfassung',
       srvSubmittedVia: 'Gesendet mit dem Formular "{title}" (Version {rev}).'
     }
   };
@@ -888,7 +891,8 @@
    *     the others in the text above its description box (see pagePlan); fields: the boxes that are label fields
    *     (labelField), with the stamp by which the rule knows them (ProjectCustomField.hfLabel, set by the backend);
    *     own: the names of the custom fields that the other boxes belong to; lang: the language of the app's texts there,
-   *     only for a form without a language of its own (AUTO)
+   *     only for a form without a language of its own (AUTO). Only in `other`: next: true while an update is under way,
+   *     until: how long requests from the page before the last update still count as such
    * Only the backend writes it; the intake rule reads it (and writes `carrier.bound` when a carrier is connected).
    */
   function normalizeStore(raw) {
@@ -962,6 +966,8 @@
       own: {} // { [field key]: name of the custom field that its box belongs to }
     };
     if (has(MESSAGES, raw.lang)) page.lang = raw.lang;
+    if (raw.next === true) page.next = true;
+    if (clampInt(raw.until, 0, 1e15, 0)) page.until = clampInt(raw.until, 0, 1e15, 0);
     page.boxes.forEach(function (key) {
       var own = isObject(raw.own) && has(raw.own, key) ? cleanText(raw.own[key], 200, false) : '';
       if (own) page.own[key] = own;
