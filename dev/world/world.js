@@ -85,7 +85,9 @@
   });
 
   /** How many drafts the builder keeps in host.storage. */
-  yt.kept = async () => { await nap(400); return W.kept.size; };
+  yt.kept = async () => { await nap(400); return Array.from(W.kept.keys()).filter((key) => key.startsWith('draft:')).length; };
+  /** Time passes: the note of the view that a reload opens again (place.js) is too old now. */
+  W.later = () => { Array.from(W.kept.keys()).filter((key) => key.startsWith('place:')).forEach((key) => W.kept.delete(key)); };
   W.store = () => Core.normalizeStore(JSON.parse(project.extensionProperties.hfStore || 'null'));
   W.form = (key) => W.store().forms[key];
 

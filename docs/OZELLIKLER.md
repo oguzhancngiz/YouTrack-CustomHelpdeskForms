@@ -1,6 +1,6 @@
 # Custom Helpdesk Forms – özellik listesi
 
-Sürüm 1.6.6. Girdi türleri, eşleşmeler ve sınırlar koddan alındı (`form-core.js`). Uygulamanın arayüzü İngilizcedir; düğme ve menü adları bu yüzden İngilizce yazıldı.
+Sürüm 1.6.9. Girdi türleri, eşleşmeler ve sınırlar koddan alındı (`form-core.js`). Uygulamanın arayüzü İngilizcedir; düğme ve menü adları bu yüzden İngilizce yazıldı.
 
 ## Form alanları (13 girdi türü)
 
@@ -44,7 +44,8 @@ Her alanda:
   - **Only my labels:** sayfada yalnız yazdığınız etiketler görünür.
   - YouTrack'in adlarıyla birlikte: etiketleriniz YouTrack'in alan adlarının üstünde durur.
 - **Web sitesi:** sayfanıza yapıştıracağınız kod ya da indirilebilir tam bir sayfa. Kod, formun tamamını içerir; başka sunucudan dosya almaz. Zorunlu alanlar dolana kadar **Send** soluk görünür; erken basılırsa her alanın altında neyin eksik olduğu yazar.
-- **Giriş yapmış kişiler:** YouTrack'e giriş yapmış biri bağlantıyı açınca YouTrack e-posta kutusunu göstermez, o kişiyi raporlayan yapar. Uygulamadaki **Open form** düğmesi sayfayı müşterilerin gördüğü gibi açar (giriş yapmış olsanız da). Etiketiniz kutunun üstünde duruyorsa altına "Giriş yaptıysanız sorulmaz." notu eklenir.
+- **Giriş yapmış kişiler:** YouTrack'e giriş yapmış biri bağlantıyı açınca YouTrack e-posta kutusunu göstermez, o kişiyi raporlayan yapar; bunu YouTrack'in sayfası kendisi yapar, online formun hiçbir ayarı değiştirmez. Giriş yapmamış ziyaretçiler kutuyu görür; sayfayı onların gözüyle görmek için bağlantıyı gizli pencerede açın. Etiketiniz kutunun üstünde duruyorsa altına "Giriş yaptıysanız sorulmaz." notu eklenir.
+- **Sayfayı yenileyince:** oluşturucu, açık olan formda (düzenleme ya da paylaşım sayfası) kalır.
 - **Online Forms:** yayımlanan her form, projenin **Channels → Online Forms** listesinde de görünür (YouTrack'in kendi formlarının yanında). Değişiklikleri yalnız uygulamadan yapın.
 - **CAPTCHA:** link ve web sitesi için, isteğe bağlı. YouTrack'te Google reCAPTCHA anahtarları gerekir.
 

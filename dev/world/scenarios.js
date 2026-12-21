@@ -349,6 +349,7 @@
       const offered = Array.from(tab.el('hf-tag-add-select').options).filter((o) => /vip/.test(o.textContent)).map((o) => o.value !== '6-9');
       await tab.save();
       tab.close();
+      W.later(); // another visit, not a reload
       tab = await W.open();
       await tab.click('hf-form-contact_edit');
       const later = look();
@@ -456,6 +457,7 @@
       await tab.click('hf-pal-pf-92-4'); // "Customer ID", a private field
       await tab.save();
       tab.close();
+      W.later(); // another visit, not a reload
       const { fetchYouTrack } = W.host;
       W.host.fetchYouTrack = async (path, opts) => {
         const answer = await fetchYouTrack(path, opts);
@@ -468,6 +470,7 @@
       await tab.save();
       const { def } = W.form('contact');
       tab.close();
+      W.later();
       yt.customFields.splice(yt.customFields.findIndex((x) => x.field.name === 'Customer ID'), 1);
       tab = await W.open();
       return [[told, def.title, def.fields[3].target.name, /"Customer ID" is no longer in this project, you may not see it/.test(tab.text('.hf-form-card'))], [false, 'Contact us', 'Customer ID', true]];
@@ -848,6 +851,7 @@
       await tab.addText('Serial number');
       await W.settle();
       tab.close(); // the tab, or YouTrack's back button: nothing asks
+      W.later(); // a reload a moment later opens the editor again ('a reload opens the form that was open')
       tab = await W.open();
       const offered = tab.text('.hf-kept');
       await tab.click('hf-kept-0');
@@ -859,6 +863,32 @@
         [true, ['Order a spare part', 4], ['Order a spare part'], false, 0]];
     },
 
+    async 'a reload opens the form that was open'() {
+      let tab = await W.open();
+      await tab.newForm('Contact');
+      await tab.save();
+      tab.type(tab.of(2, 'label'), 'Your message');
+      await W.settle();
+      tab.close(); // a reload: the page is gone, its note is from a moment ago
+      tab = await W.open();
+      await W.until(() => tab.$('#hf-set-title'));
+      const editor = [tab.text('.hf-view h1'), tab.el('hf-set-title').value, /left without saving/.test(tab.text('.hf-kept'))];
+      await tab.click('hf-kept-discard');
+      await tab.click('hf-go-share');
+      tab.close();
+      tab = await W.open();
+      await W.until(() => /^Publish/.test(tab.text('.hf-view h1')));
+      const share = tab.text('.hf-view h1');
+      // while another window of the builder is open, a new one starts at the list
+      const other = await W.open();
+      const list = !!other.$('#hf-new');
+      tab.close();
+      other.close();
+      W.later();
+      tab = await W.open();
+      return [[editor, share, list, !!tab.$('#hf-new')], [['Edit form: Contact', 'Contact', true], 'Publish: Contact', true, true]];
+    },
+
     async 'changes to a stored form in a window that is closed come back, or are discarded'() {
       let tab = await W.open();
       await tab.newForm('Contact');
@@ -866,12 +896,14 @@
       tab.type(tab.of(2, 'label'), 'Your message');
       await W.settle();
       tab.close();
+      W.later();
       tab = await W.open();
       await tab.click('hf-form-contact_edit');
       const offered = /You changed this form on .* and left without saving/.test(tab.text('.hf-kept'));
       await tab.click('hf-kept-restore');
       const back = [tab.el(tab.of(2, 'label')).value, tab.text('#hf-dirty')];
       tab.close();
+      W.later();
       tab = await W.open();
       await tab.click('hf-form-contact_edit');
       await tab.click('hf-kept-discard');
@@ -961,14 +993,39 @@
       await tab.pick('hf-set-locale', 'Deutsch');
       await tab.publish();
       const page = titles('kontakt');
-      const hint = tab.text('#hf-link-signed-in');
-      // "Open form" opens the page without the sign-in of the admin; "Copy link" and the box keep the link itself
+      // the app gives YouTrack's own address of the page, and opens that one, too
       const { uuid } = W.form('kontakt').carrier;
       const open = tab.el('hf-link-open').getAttribute('href');
       const shown = tab.el('hf-link-url').value;
-      return [[page.filter((t) => /E-Mail/.test(t)), page.indexOf('Email') > 0, /as your customers see it/.test(hint),
-        open.endsWith('/form-without-authorization?id=' + uuid), shown.endsWith('/form/' + uuid)],
-        [['Ihre E-Mail-Adresse  \n_Wird nicht abgefragt, wenn Sie angemeldet sind._'], true, true, true, true]];
+      return [[page.filter((t) => /E-Mail/.test(t)), page.indexOf('Email') > 0, shown.endsWith('/form/' + uuid), open === shown],
+        [['Ihre E-Mail-Adresse  \n_Wird nicht abgefragt, wenn Sie angemeldet sind._'], true, true, true]];
+    },
+
+    async 'a value that a deleted form left active is found and archived'() {
+      let tab = await W.open();
+      await tab.newForm('Contact');
+      await tab.pick(tab.of(2, 'target'), 'Notes');
+      await tab.publish();
+      await tab.click('All forms');
+      await tab.newForm('Order');
+      await tab.publish();
+      await tab.click('All forms');
+      await tab.click('hf-ticket-fields-on');
+      await tab.click('Set up');
+      await tab.click('hf-form-contact_delete');
+      await tab.click('Delete form');
+      await W.settle();
+      // as an older version left it: the value of the deleted form is still active
+      const form = yt.customFields.find((x) => x.field.name === 'Form');
+      form.bundle.values.forEach((v) => { v.archived = false; });
+      tab.close();
+      W.later();
+      tab = await W.open();
+      await W.until(() => tab.$('#hf-ticket-fields-update'));
+      const told = /do not follow the forms yet/.test(tab.text('.hf-ticket-fields'));
+      await tab.click('hf-ticket-fields-update');
+      await W.settle();
+      return [[told, form.bundle.values.map((v) => v.name + (v.archived ? ' (archived)' : '')), !!tab.$('#hf-ticket-fields-update')], [true, ['Contact (archived)', 'Order'], false]];
     },
 
     async 'a deleted form archives its value'() {

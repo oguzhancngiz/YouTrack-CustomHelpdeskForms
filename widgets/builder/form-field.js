@@ -101,8 +101,10 @@ export function formFieldCurrent(store, fields) {
   if (!setup.on) return true;
   const plan = formFieldPlan(store, fields);
   const names = plan.field ? plan.field.values : [];
+  const wanted = Object.keys(plan.values).map((key) => plan.values[key]);
+  // every form has its value, and a value without a form (a deleted one) is archived
   return !!plan.field && !plan.conditions.length && JSON.stringify(setup.values) === JSON.stringify(plan.values) &&
-    Object.keys(plan.values).every((key) => names.indexOf(plan.values[key]) >= 0);
+    wanted.every((name) => names.indexOf(name) >= 0) && names.every((name) => wanted.indexOf(name) >= 0);
 }
 
 /**

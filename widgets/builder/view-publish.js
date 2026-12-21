@@ -329,8 +329,6 @@ export function mountPublish(app, params) {
       linkLine('hf-link', directLink(f, app.base), 'hf-part-link-title', !list.length),
       h('p', { class: 'hf-hint', id: 'hf-link-hint', text: 'Anyone who has this link can fill in the form, without a YouTrack account. ' +
         'The link stays the same when you change the form.' }),
-      h('p', { class: 'hf-hint', id: 'hf-link-signed-in', text: '"Open form" shows the page as your customers see it. When you open the link itself while you are ' +
-        'signed in to YouTrack, it has no box for the email address: YouTrack makes you the reporter.' }),
       isInternal(app.base) ? h('p', { class: 'hf-hint', text: 'It starts with ' + app.base + ', the address at which you opened YouTrack. ' +
         'If your customers cannot open this address, open YouTrack at its public address and copy the link there.' }) : null,
       pub.entryCurrent === false ? null : labelsLine(f),

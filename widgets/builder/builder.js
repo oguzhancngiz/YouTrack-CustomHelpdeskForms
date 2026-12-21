@@ -21,6 +21,7 @@
 import { initTheme } from './theme.js';
 import { createApi } from './api.js';
 import { createDrafts } from './drafts.js';
+import { createPlace } from './place.js';
 import { h, errorNotice, loader, put, showTop, sleep } from './ui.js';
 import { setSiteLanguage } from './model.js';
 import { mountList } from './view-list.js';
@@ -61,6 +62,8 @@ function createApp(host, entity) {
   // unsaved changes of the editor, in this browser (drafts.js)
   const me = window.YTApp && window.YTApp.me;
   app.drafts = createDrafts(host, app.project, me ? String(me.id || me.login || '') : '');
+  // the view that a reload opens again (place.js)
+  app.place = createPlace(host, app.project, me ? String(me.id || me.login || '') : '');
 
   /** Opens a view after the current one agreed to close (the editor asks about unsaved changes). */
   let changing = false;
@@ -84,6 +87,7 @@ function createApp(host, entity) {
     }
     const view = VIEWS[name](app, params);
     app.current = view;
+    app.place.set(name, params);
     put(root, view.el);
     // Views that look up their own nodes by id render after they are in the document.
     if (view.mounted) view.mounted();
@@ -99,13 +103,15 @@ function createApp(host, entity) {
 async function boot(app) {
   put(root, loader('Loading forms…'));
   try {
-    const [res, language] = await Promise.all([app.api.loadStore(), app.api.language()]);
+    const [res, language, back] = await Promise.all([app.api.loadStore(), app.api.language(), app.place.read()]);
     setSiteLanguage(language);
     if (res.project && typeof res.project === 'object') {
       app.project.key = String(res.project.key || app.project.key);
       app.project.name = String(res.project.name || app.project.name || app.project.key);
     }
-    await app.go('list');
+    // after a reload: the form that was open, if it is still there; a form that was never saved has the key ''
+    const again = back && (back.key ? !!app.store.forms[back.key] : back.name === 'editor');
+    await app.go(again ? back.name : 'list', again && back.key ? { key: back.key } : {});
   } catch (e) {
     put(root, h('div', { class: 'hf-view' },
       h('h1', { class: 'hf-title', text: 'Custom helpdesk forms' }),

@@ -58,11 +58,16 @@ envelope and error tags. Read it first. Never duplicate its rules elsewhere: cal
   the user "guest", whose language cannot be chosen in the list of users. The language of the form has no influence, and neither
   has the browser or a parameter of the address; `/form-without-authorization?id=` has the system language, too. Only
   YouTrack's own embedding code takes `data-lang`.
-- On `/form/{uuid}` YouTrack makes a signed-in person the reporter and hides the box "Email address" (agents of the project get
-  "Reporter or email address" instead); the API sends the same blocks to everybody, the page decides (measured 2026-12-21). A
-  text block above the box stays, so the label of the form that stands there (`emailLabelPlace` 'above') carries `pageSignedIn`.
-  `/form-without-authorization?id={uuid}` shows the page as people who are not signed in see it, also to a signed-in admin, and
-  then shows `/form/{uuid}` in the address bar: "Open form" in the builder uses it (`visitorLink`), "Copy link" copies `/form/{uuid}`.
+- On `/form/{uuid}` YouTrack makes a signed-in person the reporter and leaves out the box "Email address" (agents of the project
+  get "Reporter or email address" instead). The API sends the same blocks to everybody; the page decides, in its own code
+  (YouTrack 2026.3, read in the running page): its store sets `authorizedPosting = !currentUser.isGuest` and the form component
+  gets `withEmail: false`, which drops every block of the type "email" and sends with the sign-in. No setting of the online form
+  or of a block changes that (its settings: title, confirmation text, blocks, colours, theme, allowed origins, inline, default,
+  CAPTCHA, disabled). A string field box is shown to everybody, so a second box for the address would show to visitors twice,
+  and without the "Email address" block YouTrack refuses visitors ("No reporter provided"). A text block above the box stays, so
+  the label of the form that stands there (`emailLabelPlace` 'above') carries `pageSignedIn`. People who are not signed in are
+  sent by YouTrack itself to its page without sign-in, which shows the box; the address bar shows `/form/{uuid}`. The app gives
+  only `/form/{uuid}`.
 - `POST .../feedbackForms/{formId}` with `{title, confirmationText, blocks: [...]}` replaces all blocks; blocks with an
   `id` are kept, and an unknown `id` is dropped without an error. A `CustomFieldFeedbackBlock` needs
   `projectField: {id, $type}`. User fields are refused.
@@ -90,7 +95,9 @@ envelope and error tags. Read it first. Never duplicate its rules elsewhere: cal
   (`400 {"error": "must-be-unique"}`), and may not contain ":". `localizedName` takes anything, also twice. YouTrack
   shows it wherever it is set. `emptyFieldText` may not be null or blank; U+2800 is accepted and looks empty.
 - `POST admin/customFieldSettings/bundles/enum/{id}` with `values` replaces the set: values left out are removed, `ordinal`
-  gives the order.
+  gives the order, new values are added. A value that is there already keeps its name and its `archived` state in that request
+  (measured 2026-12-21 on a list made for the test); `POST .../bundles/enum/{id}/values/{valueId}` with `{name, archived}`
+  changes them (`keepValues` in api.js does both).
 - Extension properties work on `ProjectCustomField`, in HTTP handlers and in the rule.
 - The page's date box sends the chosen day with the time that it is for the visitor, as epoch ms, and a `date` field keeps the
   day that this is in UTC (measured: 24 December, chosen in Los Angeles at 17:29, is stored as the 25th; chosen in Istanbul at
@@ -182,7 +189,8 @@ the values of those forms and `showForNullValue: true`, so that tickets from ema
 it (`POST admin/projects/{id}/customFields/{id}` with `{ $type, id, condition }`; `condition: null` removes it). Not changed: required
 fields (YouTrack would refuse tickets without them), fields with a condition of their own (one per field), label fields, SLA fields and
 fields that no form fills. Saving, publishing, deleting and importing keep it up to date (`keepFormField`): a renamed form renames its
-value, so that its tickets follow, and the value of a deleted form is archived. The rule writes the value first (`formMark`), before the
+value, so that its tickets follow, and the value of a deleted form is archived; the list calls the setup not up to date while
+an active value has no form (`formFieldCurrent`), so that "Update the fields" repairs what versions before 1.6.9 left. The rule writes the value first (`formMark`), before the
 answers, which the conditions may hide otherwise. Measured live (2026-12-21): the setup, the condition with `showForNullValue`, a ticket
 of a form that fills the field (shown) and one of a form that does not (hidden). Not measured: whether YouTrack's page shows the own box
 of such a field while the list field is not on the page; `boxProblem` assumes it, because the empty value meets the condition.
@@ -347,7 +355,10 @@ only the editor asks first, when the form itself is not the one that it was open
 draft, so nothing that was typed meanwhile is lost. Leaving the editor inside the builder asks: save, leave without saving, or keep
 editing. YouTrack removes the frame without a question when the admin opens another page, and the sandbox allows no beforeunload
 prompt, so the editor keeps its draft in `host.storage` (YouTrack 2026.2: per app, in the browser, 1 MB; `drafts.js`) while it differs
-from what is stored, and the editor and the list offer it again. Only one change of the view runs at a time, and the open view is asked last
+from what is stored, and the editor and the list offer it again. A reload of the page opens the view that was open (`place.js`):
+YouTrack tells a widget of the project settings neither its address nor a reload (`host.navigation` is only for full-page
+widgets), so an open view notes itself in `host.storage` every 2 s while it is visible; a new page opens a note younger than 30 s
+that nobody renews any more, and starts at the list while another page of the builder is open. Only one change of the view runs at a time, and the open view is asked last
 (`canLeave`), after the store came. What turns something off or deletes it compares what the admin saw with the newest store first:
 a setup (`pub.seen`), deleting a form, the websites of an online form. An online form that was made but not connected is kept for the
 next visit (`app.cache.created`), and the app turns it off when the admin starts again with a new one, unless another form uses it by

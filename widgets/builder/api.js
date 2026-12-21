@@ -460,14 +460,21 @@ export function createApi({ host, project, getStore, setStore }) {
     },
 
     /**
-     * Gives a list these values, { id?, name, archived }, in this order. Values that are not named stay as they are: tickets may
-     * have them.
+     * The values of a list, in order: [{ id?, name, archived }]. YouTrack takes the set and the order from one request, but a
+     * value that is there already keeps its name and its archived state in it (measured 2026-12-21): those change one by one.
      */
     async keepValues(bundleId, values) {
-      return youtrack('admin/customFieldSettings/bundles/enum/' + encodeURIComponent(bundleId), {
-        method: 'POST', query: { fields: 'id' },
+      const path = 'admin/customFieldSettings/bundles/enum/' + encodeURIComponent(bundleId);
+      const now = await youtrack(path, {
+        method: 'POST', query: { fields: 'id,values(id,name,archived)' },
         body: { values: values.map((v, ordinal) => Object.assign({ name: v.name, ordinal, archived: !!v.archived }, v.id && { id: v.id })) }
       });
+      const have = now && Array.isArray(now.values) ? now.values : [];
+      for (const v of values) {
+        const it = v.id ? have.find((x) => x.id === v.id) : null;
+        if (!it || (it.name === v.name && !!it.archived === !!v.archived)) continue;
+        await youtrack(path + '/values/' + encodeURIComponent(v.id), { method: 'POST', query: { fields: 'id' }, body: { name: v.name, archived: !!v.archived } });
+      }
     },
 
     /**

@@ -20,7 +20,7 @@ Custom Helpdesk Forms stores its data inside your YouTrack. People who fill in a
 
 **On tickets:** the answers, where you chose to save them, and one line that names the form and its version.
 
-**In the browser of a project admin:** changes to a form that were not saved, so that they are not lost when the page is left. They stay in the app's storage of that browser until they are saved or discarded, at most 30 days.
+**In the browser of a project admin:** changes to a form that were not saved, so that they are not lost when the page is left. They stay in the app's storage of that browser until they are saved or discarded, at most 30 days. Also the form that is open in the builder, so that a reload of the page opens it again.
 
 **In the browser of the person who fills in a form on your website:** a draft of the answers and the address of the page where they were typed, so that they survive a reload. It is kept in the session storage of that browser tab and is deleted after sending or when the tab is closed. The app sets no cookies.
 

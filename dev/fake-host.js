@@ -448,14 +448,21 @@
     }
     m = /^admin\/customFieldSettings\/bundles\/enum\/([^/]+)$/.exec(path);
     if (m && bundles[m[1]]) {
-      const old = bundles[m[1]].values;
-      bundles[m[1]].values.splice(0, old.length, ...(body.values || []).map((v, i) => Object.assign({ id: '147-' + entitySeq++, archived: false }, old.find((o) => o.id === v.id), { name: v.name, ordinal: v.ordinal === undefined ? i : v.ordinal }, v.archived !== undefined && { archived: v.archived })));
+      // As YouTrack 2026.3 does (measured 2026-12-21): the list replaces the set and gives the order, but a value that is there
+      // already keeps its name and its archived state; only POST .../values/{id} changes those.
+      const old = bundles[m[1]].values.slice();
+      bundles[m[1]].values.splice(0, old.length, ...(body.values || []).map((v, i) => {
+        const ordinal = v.ordinal === undefined ? i : v.ordinal;
+        const known = old.find((o) => o.id === v.id);
+        return known ? Object.assign({}, known, { ordinal }) : { id: '147-' + entitySeq++, name: v.name, archived: !!v.archived, ordinal };
+      }));
       return clone(bundles[m[1]]);
     }
     m = /^admin\/customFieldSettings\/bundles\/enum\/([^/]+)\/values\/([^/]+)$/.exec(path);
     if (m && bundles[m[1]]) {
       const value = bundles[m[1]].values.find((v) => v.id === m[2]);
       if (body.archived !== undefined) value.archived = body.archived;
+      if (body.name !== undefined) value.name = body.name;
       return clone(value);
     }
     if (path === 'admin/projects/' + PROJECT.id + '/customFields') {

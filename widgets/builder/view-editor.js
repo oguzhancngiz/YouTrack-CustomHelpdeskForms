@@ -185,6 +185,7 @@ export function mountEditor(app, params) {
     if (!ed.key) app.drafts.remove(''); // the new form has its key now
     ed.form = form;
     ed.key = form.key;
+    app.place.set('editor', { key: ed.key }); // a reload opens this form, not a new one
     ed.published = true;
     ed.baseline = JSON.stringify(def);
     // the key of a stored field no longer follows its label
@@ -590,6 +591,7 @@ export function mountEditor(app, params) {
       if (ed.key && !latest) {
         text = 'Someone else deleted this form while you were editing. Your changes are still here; saving creates the form again.';
         ed.key = '';
+        app.place.set('editor', {});
         ed.form = null;
         ed.published = false;
       } else if (latest) {
