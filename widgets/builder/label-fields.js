@@ -92,7 +92,8 @@ export function boxProblem(form, field, fields, seen = []) {
   if (!pf || !FormCore.inputFits(field.input, { kind: 'field', type: pf.type })) return 'missing';
   if (!pf.isPublic) return 'private';
   if (pf.required && !alwaysFilled(form, pf.name)) return 'required';
-  return pf.condition && !hasBox(form, pf.condition.field, fields, seen.concat(pf.name)) ? 'condition' : '';
+  // a field that is also shown while the other one is empty (showForNullValue) has its box: the page leaves that one empty
+  return pf.condition && !pf.condition.orEmpty && !hasBox(form, pf.condition.field, fields, seen.concat(pf.name)) ? 'condition' : '';
 }
 
 /** Whether the custom field `name` has a box of its own on YouTrack's page. */
@@ -141,12 +142,13 @@ export function claimedElsewhere(store, form) {
 }
 
 /** Whether the app made this custom field. A field of the customer may have a similar name ("Size (DHL form label)"). */
-const isLabelField = (pf) => FormCore.LABEL_NAME_RE.test(pf.name) && !pf.isPublic && !!pf.hidden;
+export const isLabelField = (pf) => FormCore.LABEL_NAME_RE.test(pf.name) && !pf.isPublic && !!pf.hidden;
 
-/** The fields that an admin can save answers to: all but the label fields. Null while they load. */
+/** The fields that an admin can save answers to: all but the label fields and the field of the form's name. Null while they load. */
 export function savingFields(store, fields) {
   const used = usedFields(store);
-  return fields && fields.filter((pf) => !isLabelField(pf) && !used.has(pf.id));
+  const formName = (store.formField || {}).name;
+  return fields && fields.filter((pf) => !isLabelField(pf) && !used.has(pf.id) && pf.name !== formName);
 }
 
 /**

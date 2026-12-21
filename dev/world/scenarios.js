@@ -172,7 +172,7 @@
       await W.until(tab.dialog);
       const asked = tab.text('dialog[open] h2');
       await tab.click('Keep editing');
-      return [[asked, tab.dialog(), tab.el(tab.of(1, 'label')).value], ['Leave without saving?', null, 'What is it about?']];
+      return [[asked, tab.dialog(), tab.el(tab.of(1, 'label')).value], ['Save your changes?', null, 'What is it about?']];
     },
 
     async '"Publish" in a window from before the form had a link'() {
@@ -373,7 +373,7 @@
       const asked = tab.text('dialog[open] h2');
       await tab.click('Keep editing');
       await tab.save();
-      return [[asked, W.form('contact').def.presets.tags.map((t) => t.name)], ['Leave without saving?', ['needs-triage']]];
+      return [[asked, W.form('contact').def.presets.tags.map((t) => t.name)], ['Save your changes?', ['needs-triage']]];
     },
 
     async 'websites that were allowed elsewhere'() {
@@ -806,6 +806,158 @@
       q.answer();
       await W.settle();
       return [online(), ['off', 'on (the link)']];
+    },
+
+    // ---- leaving the editor
+
+    async 'the question when the admin leaves: save'() {
+      const tab = await W.open();
+      await tab.newForm('Contact');
+      await tab.save();
+      tab.type(tab.of(1, 'label'), 'What is it about?');
+      await tab.click('All forms');
+      const asked = [tab.text('dialog[open] h2'), Array.from(tab.dialog().querySelectorAll('.hf-dialog-actions button')).map((b) => b.textContent)];
+      await tab.click('hf-leave-save');
+      return [[asked, W.form('contact').def.fields[1].label, !!tab.el('hf-form-contact_edit'), await W.yt.kept()],
+        [['Save your changes?', ['Save draft', 'Leave without saving', 'Keep editing']], 'What is it about?', true, 0]];
+    },
+
+    async 'the question when the admin leaves: save, but the form has a problem'() {
+      const tab = await W.open();
+      await tab.newForm('Contact');
+      await tab.save();
+      tab.type(tab.of(1, 'label'), '');
+      await tab.click('All forms');
+      await tab.click('hf-leave-save');
+      return [[!!tab.el('hf-save-top'), /problem/.test(tab.text('.hf-summary')), W.form('contact').def.fields[1].label], [true, true, 'Subject']];
+    },
+
+    async 'the question when the admin leaves: leave without saving'() {
+      const tab = await W.open();
+      await tab.newForm('Contact');
+      await tab.save();
+      tab.type(tab.of(1, 'label'), 'What is it about?');
+      await tab.click('All forms');
+      await tab.click('hf-leave-discard');
+      return [[W.form('contact').def.fields[1].label, !!tab.el('hf-form-contact_edit'), !!tab.$('.hf-kept'), await W.yt.kept()], ['Subject', true, false, 0]];
+    },
+
+    async 'a new form in a window that is closed comes back'() {
+      let tab = await W.open();
+      await tab.newForm('Order a spare part');
+      await tab.addText('Serial number');
+      await W.settle();
+      tab.close(); // the tab, or YouTrack's back button: nothing asks
+      tab = await W.open();
+      const offered = tab.text('.hf-kept');
+      await tab.click('hf-kept-0');
+      await tab.click('hf-kept-restore');
+      const back = [tab.el('hf-set-title').value, tab.$$('.hf-field-grip').length];
+      await tab.save();
+      await tab.click('All forms');
+      return [[/Order a spare part \(new form\)/.test(offered), back, Object.values(W.store().forms).map((f) => f.def.title), !!tab.$('.hf-kept'), await W.yt.kept()],
+        [true, ['Order a spare part', 4], ['Order a spare part'], false, 0]];
+    },
+
+    async 'changes to a stored form in a window that is closed come back, or are discarded'() {
+      let tab = await W.open();
+      await tab.newForm('Contact');
+      await tab.save();
+      tab.type(tab.of(2, 'label'), 'Your message');
+      await W.settle();
+      tab.close();
+      tab = await W.open();
+      await tab.click('hf-form-contact_edit');
+      const offered = /You changed this form on .* and left without saving/.test(tab.text('.hf-kept'));
+      await tab.click('hf-kept-restore');
+      const back = [tab.el(tab.of(2, 'label')).value, tab.text('#hf-dirty')];
+      tab.close();
+      tab = await W.open();
+      await tab.click('hf-form-contact_edit');
+      await tab.click('hf-kept-discard');
+      const after = [tab.el(tab.of(2, 'label')).value, !!tab.$('.hf-kept'), await W.yt.kept()];
+      return [[offered, back, after], [true, ['Your message', 'Unsaved changes'], ['Message', false, 0]]];
+    },
+
+    async 'the add buttons: ticket first, then the project, then the rest'() {
+      const tab = await W.open();
+      await tab.newForm('Contact');
+      const groups = tab.$$('.hf-palette-group h4').map((x) => x.textContent);
+      const ticket = tab.$$('.hf-palette-group')[0].querySelectorAll('button');
+      await tab.click('hf-pal-email');
+      const opened = tab.doc.activeElement && tab.doc.activeElement.id === tab.of(0, 'label');
+      return [[groups, Array.from(ticket).map((b) => b.textContent), opened, tab.$$('.hf-field-grip').length], [['Ticket', 'Project fields', 'Basic fields'], ['Email address', 'Ticket summary', 'Ticket description', 'File upload'], true, 3]];
+    },
+
+    async 'undo after removing a field'() {
+      const tab = await W.open();
+      await tab.newForm('Contact');
+      await tab.click(tab.of(2, 'remove'));
+      const shown = [tab.text('.hf-removed'), tab.doc.activeElement.id, !!tab.$('.hf-removed .hf-icon')];
+      await tab.click('hf-undo-remove');
+      return [[shown, tab.$$('.hf-field-grip').length], [['"Message" was removed.Undo', 'hf-undo-remove', true], 3]];
+    },
+
+    // ---- each ticket shows only the fields of its form (form-field.js)
+
+    async 'each ticket shows only the fields of its form'() {
+      const tab = await W.open();
+      await tab.newForm('Contact');
+      await tab.pick(tab.of(2, 'target'), 'Notes');
+      await tab.publish();
+      await tab.click('All forms');
+      await tab.newForm('Order');
+      await tab.click('hf-pal-pf-92-5'); // "Order number"
+      await tab.publish();
+      await tab.click('All forms');
+      await tab.click('hf-ticket-fields-on');
+      const asked = tab.text('dialog[open]');
+      await tab.click('Set up');
+      const field = (name) => yt.customFields.find((x) => x.field.name === name);
+      const condition = (name) => { const c = field(name).condition; return c ? c.values.map((v) => v.name).concat(c.showForNullValue ? ['(or empty)'] : []) : null; };
+      const form = field('Form');
+      const setUp = [!!form && form.isPublic, form && form.bundle.values.map((v) => v.name), condition('Notes'), condition('Order number'), condition('Priority'), W.store().formField.on];
+      // a ticket from each form
+      const send = (key, answers) => {
+        const { uuid } = W.form(key).carrier;
+        const page = W.openPage(uuid);
+        const r = W.request(uuid, { email: 'visitor@example.org', fields: page.filter((b) => b.id && answers[b.title] !== undefined).map((b) => ({ id: b.id, value: answers[b.title] })) });
+        return r.issue ? [r.issue.raw.Form && r.issue.raw.Form.name, r.issue.raw.Notes || null, r.issue.raw['Order number'] || null] : r.message;
+      };
+      const tickets = [send('contact', { 'Subject*': 'Hi', Message: 'my note' }), send('order', { 'Subject*': 'Hi', 'Order number': '4711' })];
+      // a new title renames the value, so that the tickets follow
+      await tab.click('hf-form-contact_edit');
+      tab.type('hf-set-title', 'Contact us');
+      await tab.save();
+      await W.settle();
+      const renamed = [form.bundle.values.map((v) => v.name + (v.archived ? ' (archived)' : '')), condition('Notes')];
+      await tab.click('All forms');
+      await tab.click('hf-ticket-fields-off');
+      await tab.click('Show all fields');
+      const off = [condition('Notes'), condition('Order number'), W.store().formField.on, !!field('Form')];
+      return [[/A new list field "Form"/.test(asked), setUp, tickets, renamed, off], [
+        true,
+        [true, ['Contact', 'Order'], ['Contact', '(or empty)'], ['Order', '(or empty)'], null, true],
+        [['Contact', 'my note', null], ['Order', null, 4711]],
+        [['Contact us', 'Order'], ['Contact us', '(or empty)']],
+        [null, null, false, true]
+      ]];
+    },
+
+    async 'a deleted form archives its value'() {
+      const tab = await W.open();
+      await tab.newForm('Contact');
+      await tab.pick(tab.of(2, 'target'), 'Notes');
+      await tab.publish();
+      await tab.click('All forms');
+      await tab.click('hf-ticket-fields-on');
+      await tab.click('Set up');
+      await tab.click('hf-form-contact_delete');
+      await tab.click('Delete form');
+      await W.settle();
+      const form = yt.customFields.find((x) => x.field.name === 'Form');
+      const notes = yt.customFields.find((x) => x.field.name === 'Notes');
+      return [[form.bundle.values.map((v) => v.name + (v.archived ? ' (archived)' : '')), notes.condition, W.store().formField.values], [['Contact (archived)'], null, {}]];
     }
   };
 })();

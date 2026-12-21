@@ -19,13 +19,14 @@
  * (error paths such as 'fields.3.target' map to elements with data-error-for / data-path).
  */
 import {
-  h, button, badge, notice, errorNotice, textField, selectField, errorSlot, setMessages, confirmDialog, announce,
-  debounce, withBusy, holdQuestions, viewHeading, keepFocus, keepInView, errorText, put
+  h, button, badge, notice, errorNotice, textField, selectField, errorSlot, setMessages, openDialog, announce,
+  debounce, withBusy, holdQuestions, viewHeading, keepFocus, keepInView, errorText, put, formatDate
 } from './ui.js';
 import { currentTheme } from './theme.js';
 import { draftFromDef, projectErrors, adoptTypes, ownMessage, formStatus, onWebsite, writtenIn, siteLanguage, droppedText } from './model.js';
 import { linkButtons, directLink } from './form-link.js';
 import { updateEntry } from './online-form.js';
+import { keepFormField } from './form-field.js';
 import {
   fieldsSection, renderFieldList, renderCatalogStatus, fieldMeta, settleTargets, refreshFields, setExpanded, expandProblems, fixButtons
 } from './editor-fields.js';
@@ -93,6 +94,8 @@ export function mountEditor(app, params) {
     refreshing: null,
     renderNow: null,
     summaryFromServer: false,
+    // unsaved changes that this browser kept from an earlier visit, while the admin has not decided about them (offerKept)
+    kept: null,
     destroyed: false
   };
 
@@ -179,6 +182,7 @@ export function mountEditor(app, params) {
 
   /** YouTrack stored `def`, made of the fields `rows`, as `form`. The draft stays: the admin may have gone on editing it. */
   function keepDraft(form, def, rows) {
+    if (!ed.key) app.drafts.remove(''); // the new form has its key now
     ed.form = form;
     ed.key = form.key;
     ed.published = true;
@@ -209,6 +213,63 @@ export function mountEditor(app, params) {
       note.classList.toggle('hf-dirty-on', ed.dirty);
     });
     schedulePreview();
+    keepUnsaved();
+  }
+
+  // ---------------------------------------------------------------- unsaved changes in this browser (drafts.js)
+
+  /** Keeps the draft while it differs from what is stored, so that it is not lost when YouTrack removes the frame. */
+  function writeUnsaved() {
+    if (ed.kept) return; // not over changes that the admin has not decided about yet
+    if (!ed.dirty) {
+      app.drafts.remove(ed.key);
+      return;
+    }
+    app.drafts.write(ed.key, { rev: ed.form ? ed.form.rev : 0, title: ed.draft.title, base: ed.baseline, draft: ed.draft });
+  }
+  const keepUnsaved = debounce(writeUnsaved, 300);
+  const flushUnsaved = () => {
+    keepUnsaved.cancel();
+    writeUnsaved();
+  };
+
+  /** Offers the changes that the admin made here before and did not save, if there are any. */
+  async function offerKept() {
+    const kept = await app.drafts.read(ed.key);
+    if (ed.destroyed || !kept || ed.dirty || JSON.stringify(FormCore.normalizeDefinition(kept.draft).def) === ed.baseline) return;
+    ed.kept = kept;
+    const later = ed.form && kept.base !== ed.baseline;
+    const box = notice('warning',
+      h('p', { attrs: { role: 'status' }, text: (ed.form ? 'You changed this form on ' : 'You started a new form ("' + (kept.title || 'Untitled') + '") on ') +
+        formatDate(kept.at) + ' and left without saving. This browser kept your changes.' +
+        (later ? ' The form was saved again since then; your version replaces that one when you save it.' : '') }),
+      h('div', { class: 'hf-row' },
+        button(ed.form ? 'Restore my changes' : 'Continue with it', { id: 'hf-kept-restore', variant: 'primary', small: true, onClick: () => restoreKept() }),
+        button('Discard them', { id: 'hf-kept-discard', small: true, onClick: () => discardKept() })));
+    box.classList.add('hf-kept');
+    put(messages, box);
+  }
+
+  function restoreKept() {
+    const { draft } = ed.kept;
+    ed.kept = null;
+    ed.draft = draft;
+    ed.meta = new WeakMap();
+    ed.removed = null;
+    // the keys of a stored form stay; those of a new one follow their labels until it is saved
+    ed.draft.fields.forEach((field) => { fieldMeta(ed, field).autoKey = !ed.published; });
+    put(messages);
+    renderAll();
+    document.getElementById('hf-set-title')?.focus();
+    announce('Your changes are back. Save them to keep them.');
+  }
+
+  function discardKept() {
+    ed.kept = null;
+    app.drafts.remove(ed.key);
+    put(messages);
+    heading.focus();
+    announce('The kept changes were discarded.');
   }
 
   async function stampTag(tag) {
@@ -447,6 +508,8 @@ export function mountEditor(app, params) {
           if (publish && !warned && (await app.go('publish', { key }))) return;
           renderSummary(false, []);
           showSaved(res, ed.form.rev !== oldRev);
+          // a new title, or a new field that the form fills: "Form" and the conditions follow (after the link)
+          keepFormField(app);
         } catch (e) {
           // no answer: the form may be stored
           if (!ed.key && ed.sent && !(e.status >= 400 && e.status < 500)) ed.sent.defs.push(JSON.stringify(def));
@@ -664,12 +727,14 @@ export function mountEditor(app, params) {
   }
 
   function onVisible() {
-    if (!document.hidden) refreshCatalog();
+    if (document.hidden) flushUnsaved();
+    else refreshCatalog();
   }
 
   // ---------------------------------------------------------------- leaving
   // No beforeunload prompt: the frame's sandbox blocks it, and YouTrack removes the frame without asking when the
-  // admin opens another page. So canLeave asks only inside the builder, and the save state shows next to Save.
+  // admin opens another page, goes back or closes the tab. So canLeave asks inside the builder, and for everything else the
+  // draft is kept in this browser (keepUnsaved) and offered again (offerKept).
 
   function onKeyDown(event) {
     if ((event.ctrlKey || event.metaKey) && !event.altKey && String(event.key || '').toLowerCase() === 's') {
@@ -685,17 +750,40 @@ export function mountEditor(app, params) {
     // A "Saved to" choice that still waits for its tag is a change too.
     await settleTargets(ed);
     if (!ed.dirty) return true;
-    return confirmDialog({
-      title: 'Leave without saving?',
-      body: [h('p', { text: 'Your changes to this form are not saved. If you leave now, they are lost.' })],
-      confirmLabel: 'Discard changes',
-      cancelLabel: 'Keep editing',
-      danger: true
+    const choice = await askToSave();
+    if (choice === 'discard') {
+      app.drafts.remove(ed.key);
+      ed.discarded = true;
+      return true;
+    }
+    if (choice !== 'save') return false;
+    await save(saveTop);
+    // a problem in the form, or an answer of YouTrack that did not come: the editor stays and says what to do
+    return !ed.destroyed && !ed.dirty && !!ed.form;
+  }
+
+  /** 'save', 'discard', or undefined to keep editing. */
+  function askToSave() {
+    let dlg = null;
+    const choose = (value) => () => dlg.close(value);
+    const saveBtn = button(ed.form && ed.form.carrier.bound ? 'Save changes' : 'Save draft', { id: 'hf-leave-save', variant: 'primary', onClick: choose('save') });
+    dlg = openDialog({
+      title: 'Save your changes?',
+      content: [h('p', { text: 'You changed this form and did not save it. If you leave without saving, the changes are lost.' })],
+      actions: [
+        saveBtn,
+        button('Leave without saving', { id: 'hf-leave-discard', variant: 'danger', onClick: choose('discard') }),
+        button('Keep editing', { id: 'hf-leave-stay', onClick: choose(undefined) })
+      ],
+      initialFocus: () => saveBtn
     });
+    return dlg.done;
   }
 
   function destroy() {
+    if (!ed.discarded) flushUnsaved();
     ed.destroyed = true;
+    window.removeEventListener('pagehide', flushUnsaved);
     document.removeEventListener('visibilitychange', onVisible);
     document.removeEventListener('keydown', onKeyDown);
     schedulePreview.cancel();
@@ -712,6 +800,9 @@ export function mountEditor(app, params) {
     document.addEventListener('visibilitychange', onVisible);
     // on the document: after a click on an empty place nothing in the editor has the focus
     document.addEventListener('keydown', onKeyDown);
+    // YouTrack removes the frame: what was typed in the last moment counts, too
+    window.addEventListener('pagehide', flushUnsaved);
+    offerKept();
   }
 
   load(params.key ? app.store.forms[params.key] : null);

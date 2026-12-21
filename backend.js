@@ -604,6 +604,29 @@ function claimFields(ctx) {
   });
 }
 
+/**
+ * The project field that every ticket gets the name of its form in (store.formField). The builder makes the field, its values
+ * and the conditions of the other fields; this only records what the rule writes.
+ */
+function setFormField(ctx) {
+  return mutate(ctx, (store, req) => {
+    const next = core.normalizeFormField(req);
+    if (next.on) {
+      let type = '';
+      try {
+        const field = ctx.project.findFieldByName(next.name);
+        type = field ? String(field.typeName) : '';
+      } catch (e) {
+        type = '';
+      }
+      if (type !== 'enum[1]') return { code: 400, body: { error: 'invalid', message: 'This project has no list field "' + next.name + '" with one value.' } };
+    }
+    Object.keys(next.values).forEach((key) => { if (!formOf(store, key)) delete next.values[key]; });
+    store.formField = next;
+    return null;
+  });
+}
+
 /** Whether the direct link of a form shows only its labels. The label fields themselves are made by the builder. */
 function setLabels(ctx) {
   return mutate(ctx, (store, req) => {
@@ -808,6 +831,7 @@ exports.httpHandler = {
     endpoint('POST', 'carrier/page', setPage),
     endpoint('POST', 'form/labels', setLabels),
     endpoint('POST', 'form/claim', claimFields),
+    endpoint('POST', 'form-field', setFormField),
     endpoint('POST', 'tag/stamp', stampTag),
     endpoint('POST', 'import', importForms)
   ]

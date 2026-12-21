@@ -112,7 +112,7 @@
   /** Sends `data` through the rule. Returns { fields, tags, text, refused }. */
   function submit(opts) {
     const project = makeProject(opts.spec);
-    project.extensionProperties.hfStore = JSON.stringify({ rev: 1, forms: { test: { rev: opts.rev || 1, def: opts.def, history: opts.history || [], carrier } } });
+    project.extensionProperties.hfStore = JSON.stringify({ rev: 1, formField: opts.formField, forms: { test: { rev: opts.rev || 1, def: opts.def, history: opts.history || [], carrier } } });
     const issue = makeIssue(project, opts.spec, opts.defaults);
     issue.channel = { name: 'C', extensionProperties: { hfCarrier: opts.stamp === undefined ? 'carrierstamp12' : opts.stamp } };
     issue.reporter = { email: opts.reporter === undefined ? 'a@b.co' : opts.reporter };
@@ -403,6 +403,14 @@
   eq('page: a value in a box of the project that a later write rules out is kept as text', (({ fields, text }) => [fields.Country, text])(page({ spec: clearing, def: ownCity, set: { City: { name: 'Berlin' } } })), ['TR', '**C:** Berlin']);
   eq('page: a value that stays is not repeated', page({ spec: clearing, def: ownCity, set: { City: { name: 'Izmir' } } }), { s: 'Hi', fields: { Country: 'TR', City: 'Izmir' }, tags: [], text: '' });
 
+  // ---- 1.6.4: the name of the form, and fields that are shown only for it
+  const byForm = { Form: { type: 'enum[1]', values: ['Other', 'T'] }, Notes: { type: 'string', shownWhen: ['Form', 'T'] } };
+  const notesDef = define([field('n', 'text', 'Notes', 'string')]);
+  const on = { on: true, name: 'Form', values: { test: 'T' } };
+  eq('the name of the form is written first, so that its fields are shown', submit({ spec: byForm, def: notesDef, data: { n: 'kept' }, formField: on }), { fields: { Form: 'T', Notes: 'kept' }, tags: [], text: '' });
+  eq('turned off, the form writes no name', submit({ spec: byForm, def: notesDef, data: { n: 'kept' }, formField: Object.assign({}, on, { on: false }) }), { fields: {}, tags: [], text: '**N:** kept' });
+  eq('a value that is gone costs nothing but the name', submit({ spec: byForm, def: define([]), formField: Object.assign({}, on, { values: { test: 'Gone' } }) }), { fields: {}, tags: [], text: '' });
+
   // ---- requests made by hand (security review)
   const raw = (json, more) => { const project = makeProject((more && more.spec) || {}); project.extensionProperties.hfStore = JSON.stringify({ rev: 1, forms: { test: Object.assign({ rev: 1, def: define([]), carrier }, more && more.form) } });
     const issue = makeIssue(project, (more && more.spec) || {}); issue.channel = { name: 'C', extensionProperties: { hfCarrier: 'carrierstamp12' } }; issue.reporter = { email: 'a@b.co' };
@@ -631,6 +639,12 @@
     const day = (times) => Object.keys(times).filter((id) => times[id] > Date.now() + 23 * 36e5 && times[id] < Date.now() + 25 * 36e5);
     return [day(third.past).indexOf('7-0') >= 0, third.other.fields.s.id, day(retired.past).indexOf('7-1') >= 0, Object.keys(claims), Object.keys(after)];
   })(), [true, '7-1', true, ['7-3', '7-9'], ['7-9']]);
+  eq('the field of the form\'s name: only a list field with one value of the project', (() => {
+    const p = makeProject({ Form: { type: 'enum[1]', values: ['A'] }, Notes: { type: 'string' } });
+    const k = save(p, define([])).json.key;
+    const set = (body) => { const r = call(p, 'form-field', Object.assign({ rev: JSON.parse(p.extensionProperties.hfStore).rev }, body)); return r.status === 200 ? r.json.store.formField : r.status; };
+    return [set({ on: true, name: 'Notes', values: {} }), set({ on: true, name: 'Gone', values: {} }), set({ on: true, name: 'Form', values: { [k]: 'A', nope: 'B', __proto__: 'C' } }), set({ on: false, name: 'Form', values: {} })];
+  })(), [400, 400, { on: true, name: 'Form', values: { form: 'A' } }, { on: false, name: 'Form', values: {} }]);
   eq('labels: the choice is stored', [call(p6, 'form/labels', { rev: revOf(), key: 'test', labels: true }).json.store.forms.test.labels, call(p6, 'form/labels', { rev: revOf(), key: 'nope', labels: true }).status], [true, 404]);
   eq('page: unknown version', setPage({ rev: 7, boxes: ['email'] }), [400, 'invalid']);
   eq('page: unknown field', setPage({ rev: 1, boxes: ['email', 'm'] }), [400, 'invalid']);

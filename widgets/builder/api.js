@@ -26,7 +26,7 @@ const BLOCK_FIELDS = 'blocks(id,$type,ordinal,required,text,description,projectF
 const CARRIER_FIELDS = 'id,uuid,title,confirmationText,disabled,useCaptcha,allowedOrigins,' + BLOCK_FIELDS;
 const CARRIER_UPDATE_FIELDS = 'id,title,confirmationText,disabled,useCaptcha,allowedOrigins,' + BLOCK_FIELDS;
 const CUSTOM_FIELD_FIELDS = 'id,$type,canBeEmpty,isPublic,emptyFieldText,visibleToGroups(id),field(id,name,localizedName,fieldType(id),instances(id)),' +
-  'bundle(id,values(id,name,archived,ordinal)),defaultValues(id),condition(showForNullValue,field(field(name)),values(name))';
+  'bundle(id,values(id,name,archived,ordinal)),defaultValues(id),condition(showForNullValue,field(id,field(name)),values(id,name))';
 const TAG_FIELDS = 'id,name,owner(login,name),visibleFor(name),' +
   'readSharingSettings(permittedGroups(name),permittedUsers(login))';
 
@@ -173,7 +173,7 @@ function normalizeCondition(raw) {
   const name = raw && raw.field && raw.field.field ? String(raw.field.field.name || '') : '';
   if (!name) return null;
   const values = (Array.isArray(raw.values) ? raw.values : []).filter((v) => v && v.name).map((v) => String(v.name));
-  return { field: name, values, orEmpty: raw.showForNullValue === true };
+  return { field: name, fieldId: String(raw.field.id || ''), values, orEmpty: raw.showForNullValue === true };
 }
 
 function normalizeProjectField(raw) {
@@ -429,8 +429,9 @@ export function createApi({ host, project, getStore, setStore }) {
      * the only group that sees it in tickets. Returns the id.
      */
     async attachField({ protoId, entity, bundleId, empty, group }) {
-      const body = { $type: entity, field: { id: protoId, $type: 'CustomField' }, canBeEmpty: true, isPublic: false, emptyFieldText: empty,
-        visibleToGroups: [{ id: group.id }] };
+      // without `group`: a field that everybody sees (form-field.js)
+      const body = Object.assign({ $type: entity, field: { id: protoId, $type: 'CustomField' }, canBeEmpty: true, isPublic: !group, emptyFieldText: empty },
+        group && { visibleToGroups: [{ id: group.id }] });
       if (bundleId) body.bundle = { id: bundleId, $type: 'EnumBundle' };
       const res = await youtrack('admin/projects/' + encodeURIComponent(project.id) + '/customFields', { method: 'POST', query: { fields: 'id' }, body });
       return createdId(res);
@@ -455,6 +456,31 @@ export function createApi({ host, project, getStore, setStore }) {
       return youtrack('admin/customFieldSettings/bundles/enum/' + encodeURIComponent(bundleId), {
         method: 'POST', query: { fields: 'id' },
         body: { values: values.map((name, ordinal) => Object.assign({ name, ordinal, archived: false }, current.filter((v) => v.name === name).map((v) => ({ id: v.id }))[0])) }
+      });
+    },
+
+    /**
+     * Gives a list these values, { id?, name, archived }, in this order. Values that are not named stay as they are: tickets may
+     * have them.
+     */
+    async keepValues(bundleId, values) {
+      return youtrack('admin/customFieldSettings/bundles/enum/' + encodeURIComponent(bundleId), {
+        method: 'POST', query: { fields: 'id' },
+        body: { values: values.map((v, ordinal) => Object.assign({ name: v.name, ordinal, archived: !!v.archived }, v.id && { id: v.id })) }
+      });
+    },
+
+    /**
+     * Shows the project field `pf` only when the list field `by` has one of the values `valueIds`, or is empty; null removes
+     * the condition. As YouTrack's own settings send it (FieldBasedCondition, measured 2026-12-21 in its code).
+     */
+    async setCondition(pf, by, valueIds) {
+      const condition = by && valueIds ? {
+        $type: 'FieldBasedCondition', field: { $type: by.entity, id: by.id },
+        values: valueIds.map((id) => ({ $type: 'EnumBundleElement', id })), showForNullValue: true
+      } : null;
+      return youtrack('admin/projects/' + encodeURIComponent(project.id) + '/customFields/' + encodeURIComponent(pf.id), {
+        method: 'POST', query: { fields: 'id' }, body: { $type: pf.entity, id: pf.id, condition }
       });
     },
 

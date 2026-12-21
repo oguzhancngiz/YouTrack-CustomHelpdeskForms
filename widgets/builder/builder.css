@@ -1286,17 +1286,38 @@ a.hf-btn:hover {
   flex: 1 1 220px;
 }
 
+/* where a field was removed: easy to see, with a large Undo button */
 .hf-removed {
   min-width: 0;
   overflow-wrap: anywhere;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 8px;
-  padding: 4px 16px;
-  border: 1px dashed var(--ring-line-color);
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 12px 10px 16px;
+  border: 1px solid var(--ring-warning-border-color);
+  border-left-width: 4px;
   border-radius: var(--ring-border-radius);
-  color: var(--ring-secondary-color);
+  background-color: var(--ring-warning-container-light-color);
+  color: var(--ring-text-color);
+}
+
+.hf-removed-text {
+  font-weight: var(--ring-font-weight-medium);
+}
+
+.hf-removed .hf-btn {
+  gap: 6px;
+}
+
+.hf-removed .hf-icon {
+  color: var(--ring-link-color);
+}
+
+/* unsaved changes that the editor kept in this browser */
+.hf-kept .hf-row {
+  margin-top: 8px;
 }
 
 .hf-field-grid {
@@ -1782,4 +1803,9 @@ a.hf-btn:hover {
   .hf-example {
     display: none;
   }
+}
+
+/* below the list of forms: the fields of each form on its tickets (form-field.js) */
+.hf-ticket-fields {
+  margin-top: 24px;
 }

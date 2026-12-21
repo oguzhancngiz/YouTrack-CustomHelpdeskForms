@@ -3,9 +3,9 @@
   "name": "custom-helpdesk-forms",
   "title": "Custom Helpdesk Forms",
   "description": "Helpdesk forms with your own labels. Decide what a form asks, which answers are required, and where each answer is saved in the ticket: the summary, the description, a custom field or a tag. People fill in the form without a YouTrack account, through a direct link on your YouTrack address or on your own website. Project admins build the forms in Project settings > Channels > Custom forms of a helpdesk project, with a live preview. The app checks every request in YouTrack: without the required answers no ticket is created, and the form says what is missing. Each form uses a YouTrack online form, which the app creates and keeps up to date. If the direct link shows only your labels, the app also adds one custom field for each label, because YouTrack writes the names of custom fields next to the boxes; these fields only carry the answers to the place you chose, and nobody sees them on tickets. The texts that a form adds itself are in the language of your YouTrack on the direct link and of the browser on your website, or always in English, German or Turkish. The app makes no requests to other services; only when you turn on CAPTCHA for a form does its page load Google reCAPTCHA.",
-  "version": "1.6.3",
+  "version": "1.6.4",
   "minYouTrackVersion": "2026.3.0",
-  "changeNotes": "1.6.3: First public release.",
+  "changeNotes": "1.6.4: First public release.",
   "vendor": {
     "name": "Codeo"
   },
@@ -16,12 +16,12 @@
     {
       "method": "POST",
       "path": "admin/projects",
-      "description": "Creates the YouTrack online form behind a custom form, gives it the title, texts and fields of the custom form, adds the project fields that show its labels, sets its website domains, and turns it and its CAPTCHA on or off. Used only when a project admin publishes, saves or deletes a form, or changes its settings in Custom forms."
+      "description": "Creates the YouTrack online form behind a custom form, gives it the title, texts and fields of the custom form, adds the project fields that show its labels, sets its website domains, and turns it and its CAPTCHA on or off. Also adds the list field \"Form\" and shows each project field only on tickets of the forms that fill it, when a project admin turns this on. Used only when a project admin publishes, saves or deletes a form, or changes its settings in Custom forms."
     },
     {
       "method": "POST",
       "path": "admin/customFieldSettings/customFields",
-      "description": "Adds custom fields that show the labels of a custom form, and updates them when the form changes. YouTrack's page of an online form shows the names of custom fields next to its boxes, so this is the only way to show the labels there. Used only for forms where a project admin chose 'Only my labels' in Custom forms."
+      "description": "Adds custom fields that show the labels of a custom form, and the field \"Form\" when a project admin asks for it, and updates them when the form changes. YouTrack's page of an online form shows the names of custom fields next to its boxes, so this is the only way to show the labels there. Used only for forms where a project admin chose 'Only my labels' in Custom forms."
     },
     {
       "method": "POST",

@@ -29,6 +29,7 @@ import {
 } from './publish-carrier.js';
 import { readPageUrl, linkButtons, directLink } from './form-link.js';
 import { formStatus, onSite } from './model.js';
+import { keepFormField } from './form-field.js';
 import { updateEntry, comparePage, stepText, boxProblem, emailLabelPlace, addedBoxes, addedText } from './online-form.js';
 import { makeLabelFields, inTurn, onlyHere, updatesRunning, dateBoxes, numberBoxes } from './label-fields.js';
 import {
@@ -662,6 +663,7 @@ export function mountPublish(app, params) {
       // a form from a backup can be paused: whoever publishes it wants requests
       if (!former && form().status === 'paused') await app.api.write('form/status', () => ({ key: stored().key, status: 'live' }));
       await updateEntry(app, key, { onStep: progress });
+      keepFormField(app); // a new form gets its value in "Form"
     } catch (e) {
       // the form is connected, and "Update direct link" tries this step again
       if (pub.destroyed) return;

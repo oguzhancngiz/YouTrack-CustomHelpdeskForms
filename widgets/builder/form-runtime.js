@@ -461,6 +461,7 @@ function hfRunForm(Core, config, mount) {
       if (!list.length) input.value = '';
     }
     picked = able ? selectedFiles() : [];
+    updateReady();
     clear(ui.files);
     ui.files.hidden = !picked.length || !input.multiple;
     picked.forEach(function (file, i) {
@@ -603,6 +604,7 @@ function hfRunForm(Core, config, mount) {
       dirty[ctl.key] = true;
       if (!ctl.errorEl.hidden || (ctl.field.maxLength > 0 && String(rawValue(ctl)).length > ctl.field.maxLength)) checkField(ctl);
     }
+    updateReady();
     scheduleDraft();
   }
 
@@ -866,6 +868,18 @@ function hfRunForm(Core, config, mount) {
     showSummary(parsed.message, items);
   }
 
+  /**
+   * The Send button looks inactive while a required answer is missing or an answer is not valid. It stays a button that can be
+   * focused and pressed: then the form says under each field what is missing, which a disabled button could not do.
+   */
+  function updateReady() {
+    if (!ui.button) return;
+    var waiting = !!captcha.host && captcha.widgetId !== null && !captchaToken();
+    var ready = !validate().errors.length && !(files && fileProblem()) && !waiting;
+    if (ready) ui.button.removeAttribute('aria-disabled');
+    else ui.button.setAttribute('aria-disabled', 'true');
+  }
+
   function setBusy(on) {
     busy = on;
     ui.button.textContent = on ? tx('sending') : submitLabel();
@@ -906,6 +920,7 @@ function hfRunForm(Core, config, mount) {
     startedAt = Date.now();
     ui.success.hidden = true;
     ui.form.hidden = false;
+    updateReady();
     if (ctls.length) focusNode(focusTarget(ctls[0]));
   }
 
@@ -1100,12 +1115,14 @@ function hfRunForm(Core, config, mount) {
       captcha.widgetId = window.grecaptcha.render(captcha.host, {
         sitekey: String(config.captchaSiteKey),
         theme: !preview && matches('(prefers-color-scheme: dark)') ? 'dark' : 'light',
-        callback: function () { setCaptchaError(''); }
+        callback: function () { setCaptchaError(''); updateReady(); },
+        'expired-callback': updateReady
       });
     } catch (e) {
       captcha.widgetId = null;
       return;
     }
+    updateReady(); // the box is there now, and not ticked
     if (!captcha.blocked) return;
     captcha.blocked = false;
     setCaptchaError('');
@@ -1199,6 +1216,8 @@ function hfRunForm(Core, config, mount) {
         'background:var(--_accent);border:2px solid var(--_accent);border-radius:6px;cursor:pointer}',
       '.hf-button:hover{background:var(--_accent-hover);border-color:var(--_accent-hover)}',
       '.hf-button[aria-busy="true"]{cursor:progress}',
+      '.hf-button[aria-disabled="true"]{opacity:.5;cursor:not-allowed}',
+      '.hf-button[aria-disabled="true"]:hover{background:var(--_accent);border-color:var(--_accent)}',
       '.hf-secondary{color:var(--_accent);background:transparent}',
       '.hf-secondary:hover{color:var(--_accent-text);background:var(--_accent-hover)}',
       '.hf-input:focus,.hf-file:focus,.hf-option input:focus,.hf-button:focus,.hf-remove:focus,.hf-summary a:focus,.hf-summary:focus,' +
@@ -1262,6 +1281,7 @@ function hfRunForm(Core, config, mount) {
 
   render();
   if (!preview) restoreDraft();
+  updateReady();
   // In a sandboxed frame without allow-forms (some website builders use one) browsers never fire "submit". The click
   // always comes, also for Enter in an input, and stops the browser's own submission.
   on(ui.button, 'click', onSubmit);

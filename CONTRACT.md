@@ -167,6 +167,23 @@ box of that one (`ownBox`).
   takes only a custom field that exists, and `POST admin/customFieldSettings/customFields` ignores `instances`.
 - `POST groups` is not declared in the manifest on purpose: an approval would also cover changes to other groups.
 
+## The fields of each form on its tickets (form-field.js)
+
+`store.formField = { on, name, values: { [form key]: name } }`. Turned on by a project admin below the list: the builder adds a public
+list field ("Form", or "Helpdesk form" when that name is taken) whose values are the titles of the forms (a title that two forms have
+gets the key), records it with `POST form-field` (the backend accepts only an `enum[1]` field of the project), and gives every project
+field that a form fills, in its present version or in its history, a condition of YouTrack: `FieldBasedCondition` on the list field with
+the values of those forms and `showForNullValue: true`, so that tickets from email keep all fields. Sent as YouTrack's own settings send
+it (`POST admin/projects/{id}/customFields/{id}` with `{ $type, id, condition }`; `condition: null` removes it). Not changed: required
+fields (YouTrack would refuse tickets without them), fields with a condition of their own (one per field), label fields, SLA fields and
+fields that no form fills. Saving, publishing, deleting and importing keep it up to date (`keepFormField`): a renamed form renames its
+value, so that its tickets follow, and the value of a deleted form is archived. The rule writes the value first (`formMark`), before the
+answers, which the conditions may hide otherwise. Measured live (2026-12-21): the setup, the condition with `showForNullValue`, a ticket
+of a form that fills the field (shown) and one of a form that does not (hidden). Not measured: whether YouTrack's page shows the own box
+of such a field while the list field is not on the page; `boxProblem` assumes it, because the empty value meets the condition.
+YouTrack gives a request its number before the rule sees it, so a refused request uses up a number. `required` of a block of an online
+form is read-only: it follows `canBeEmpty` of the project field (measured 2026-12-21).
+
 ## Languages
 
 `def.locale` is `en`, `de`, `tr` or `auto` (`FormCore.AUTO`, the choice of a new form): the texts of the app follow the person.
@@ -261,7 +278,8 @@ anything outside itself. `config`:
   def: FormCore.publicDefinition(def), captchaSiteKey: '' | '<key>', cors: true | false, preview: false }
 ```
 
-Behaviour: renders into a Shadow DOM under `mount`; labels, help, required `*` plus legend
+Behaviour: renders into a Shadow DOM under `mount`; the Send button has `aria-disabled` while `validateSubmission`, the files or an
+unticked CAPTCHA box say that it cannot be sent, and a click on it then marks the fields; labels, help, required `*` plus legend
 (`requiredLegend`); errors shown on blur and on submit, error summary with links at the top, focus to the summary;
 Send works through `click` and `submit` (a sandboxed frame without `allow-forms` gets no `submit`); it is never disabled (shows `sending` while busy and ignores double clicks); honeypot input hidden from
 people, screen readers and password managers (random name `hf-` + 8 characters, label `leaveEmpty`, clipped in place so
@@ -319,7 +337,10 @@ update looks at the store again. When the form changed while a request waited fo
 now and starts over (`outdated` in online-form.js). A field that another form has claimed is never put on a page. `updatesRunning`
 says whether a link may only look outdated. After a `409` a write is made again for the newest store (`send` in `api.js`);
 only the editor asks first, when the form itself is not the one that it was opened with. After a save the editor keeps its
-draft, so nothing that was typed meanwhile is lost. Only one change of the view runs at a time, and the open view is asked last
+draft, so nothing that was typed meanwhile is lost. Leaving the editor inside the builder asks: save, leave without saving, or keep
+editing. YouTrack removes the frame without a question when the admin opens another page, and the sandbox allows no beforeunload
+prompt, so the editor keeps its draft in `host.storage` (YouTrack 2026.2: per app, in the browser, 1 MB; `drafts.js`) while it differs
+from what is stored, and the editor and the list offer it again. Only one change of the view runs at a time, and the open view is asked last
 (`canLeave`), after the store came. What turns something off or deletes it compares what the admin saw with the newest store first:
 a setup (`pub.seen`), deleting a form, the websites of an online form. An online form that was made but not connected is kept for the
 next visit (`app.cache.created`), and the app turns it off when the admin starts again with a new one, unless another form uses it by

@@ -22,6 +22,7 @@ Custom Helpdesk Forms needs YouTrack 2026.3 or later and a helpdesk project. An 
 - **Change a form:** open it, change it and click **Save changes**. The direct link stays the same and shows the new version.
 - **Put the form on your website:** open **Share**, then **Show the form on your own website**. Enter the domain of your website, click **Allow website**, then **Copy code**, and paste the code into your page. **Download as a web page** gives you a complete page instead. After you change the form, paste the new code; pages with the earlier code keep working.
 - **Give every ticket the same values:** in the editor, open **Values every ticket gets** and add fixed values for project fields, or tags. Customers do not see them.
+- **Show on each ticket only the fields of its form:** below the list of forms, click **Show only the fields of each form** and then **Set up**. Saved forms keep it up to date; **Show all fields again** undoes it.
 - **Protect a form against spam:** open **Share**, then **Spam protection (CAPTCHA)**, and click **Turn on CAPTCHA**. YouTrack needs Google reCAPTCHA keys for this.
 - **Stop new requests for a while:** click **Pause** in the list of forms, and **Resume** later.
 - **Back up your forms:** click **Export backup** below the list. **Import backup** brings the forms into the same or another project. A backup has no links: publish the imported forms to get new ones.

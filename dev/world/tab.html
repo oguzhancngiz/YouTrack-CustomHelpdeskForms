@@ -23,7 +23,7 @@
     const { World } = parent;
     URL.createObjectURL = (blob) => { blob.text().then((text) => { World.download = text; }); return 'blob:x'; };
     HTMLAnchorElement.prototype.click = function () {};
-    window.YTApp = { locale: 'en', entity: { id: '0-4', key: 'HELP', name: 'Helpdesk' }, register: async () => World.host };
+    window.YTApp = { locale: 'en', entity: { id: '0-4', key: 'HELP', name: 'Helpdesk' }, me: { id: '1-1', login: 'admin' }, register: async () => World.host };
     window.fetch = (url, init) => World.submitFetch(url, init);
     window.addEventListener('error', (e) => World.problems.push('error: ' + ((e.error && e.error.stack) || e.message)));
     window.addEventListener('unhandledrejection', (e) => World.problems.push('unhandled: ' + ((e.reason && e.reason.stack) || e.reason)));

@@ -1,6 +1,6 @@
 # Custom Helpdesk Forms – özellik listesi
 
-Sürüm 1.6.3. Girdi türleri, eşleşmeler ve sınırlar koddan alındı (`form-core.js`). Uygulamanın arayüzü İngilizcedir; düğme ve menü adları bu yüzden İngilizce yazıldı.
+Sürüm 1.6.4. Girdi türleri, eşleşmeler ve sınırlar koddan alındı (`form-core.js`). Uygulamanın arayüzü İngilizcedir; düğme ve menü adları bu yüzden İngilizce yazıldı.
 
 ## Form alanları (13 girdi türü)
 
@@ -33,6 +33,7 @@ Her alanda:
 
 - Alanları sürükleyerek veya oklarla sıralama, kaldırılan alanı tek tıkla geri alma.
 - Her değişiklikte yenilenen canlı önizleme.
+- **Kaydedilmemiş değişiklikler:** Düzenleyiciden uygulama içinde çıkarken "Kaydet / Kaydetmeden çık / Düzenlemeye devam et" sorulur. YouTrack menüsüne, geri tuşuna basılır ya da sekme kapanırsa değişiklikler bu tarayıcıda saklanır ve forma dönüldüğünde geri getirmek önerilir.
 - Dosya ekleme: en çok 10 dosya, her biri 10 MB. Dosya zorunlu yapılamaz, çünkü YouTrack dosyaları kayıt oluştuktan sonra ekler.
 - **Values every ticket gets:** her kayda aynı proje alanı değerleri ve etiketler. Müşteri bunları görmez.
 - **Language:** "YouTrack language of the viewer" (kendiliğinden uyar), English, Deutsch, Türkçe. Yalnız formun kendi eklediği metinleri etkiler, örneğin hata mesajlarını.
@@ -46,6 +47,8 @@ Her alanda:
 - **CAPTCHA:** link ve web sitesi için, isteğe bağlı. YouTrack'te Google reCAPTCHA anahtarları gerekir.
 
 ## Formları yönetme
+
+- **Kayıtta yalnız formun alanları:** Form listesinin altındaki **Show only the fields of each form** ile projeye "Form" adında bir liste alanı eklenir. Her talep geldiği formun adını bu alana yazar; formların doldurduğu proje alanları yalnız o formlardan gelen kayıtlarda (ve formsuz kayıtlarda) görünür. Zorunlu alanlar, kendi koşulu olan alanlar ve hiçbir formun doldurmadığı alanlar değişmez.
 
 - **Pause / Resume:** yeni talepleri geçici olarak durdurur.
 - **Export backup / Import backup:** formları dosyaya yedekler, aynı ya da başka bir projeye alır.

@@ -916,8 +916,9 @@
   function normalizeStore(raw) {
     var src = isObject(raw) ? raw : {};
     // `last`: the last version of every deleted form, so that a new form with the same key goes on counting from there
-    // `claims`: label fields that an update is about to give another name
-    var store = { v: VERSION, rev: clampInt(src.rev, 0, 1e9, 0), forms: {}, pending: {}, claims: normalizeTimes(src.claims), last: Object.create(null) };
+    // `claims`: label fields that an update is about to give another name; `formField`: see normalizeFormField
+    var store = { v: VERSION, rev: clampInt(src.rev, 0, 1e9, 0), forms: {}, pending: {}, claims: normalizeTimes(src.claims),
+      formField: normalizeFormField(src.formField), last: Object.create(null) };
     Object.keys(isObject(src.last) ? src.last : {}).forEach(function (key) {
       if (FORM_KEY_RE.test(key) && clampInt(src.last[key], 1, 1e9, 0)) store.last[key] = clampInt(src.last[key], 1, 1e9, 0);
     });
@@ -976,6 +977,21 @@
    * Label fields that get no other name for a while: { [field id]: until when }. `past` of a carrier: those of pages before
    * `other`, which people may still have open. `claims` of the store: those that an update is about to rename.
    */
+  /**
+   * The project field that tells which form a ticket came from: { on, name, values: { [form key]: name of its value } }. While
+   * `on`, the rule writes it first, and the builder shows the project fields that forms fill only on tickets of those forms
+   * (form-field.js).
+   */
+  function normalizeFormField(raw) {
+    var src = isObject(raw) ? raw : {};
+    var values = {};
+    Object.keys(isObject(src.values) ? src.values : {}).slice(0, 1000).forEach(function (key) {
+      var name = cleanText(src.values[key], LIMITS.option, false);
+      if (FORM_KEY_RE.test(key) && name) values[key] = name;
+    });
+    return { on: src.on === true, name: cleanText(src.name, LIMITS.label, false), values: values };
+  }
+
   function normalizeTimes(raw) {
     var times = {};
     Object.keys(isObject(raw) ? raw : {}).slice(0, 1000).forEach(function (id) {
@@ -1474,6 +1490,7 @@
     normalizeDefinition: normalizeDefinition,
     newDefinition: newDefinition,
     normalizeStore: normalizeStore,
+    normalizeFormField: normalizeFormField,
     definitionForRevision: definitionForRevision,
     normalizePage: normalizePage,
     pagePlan: pagePlan,

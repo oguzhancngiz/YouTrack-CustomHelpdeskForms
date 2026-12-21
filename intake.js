@@ -336,6 +336,13 @@ function intake(ctx) {
   return fill(issue, form, def, payload.r, values, { kept: kept, text: '', written: () => false });
 }
 
+/** The write of the form's name into the field that the builder set up for it (store.formField), or null. */
+function formMark(project, form) {
+  const setup = readStore(project).formField;
+  const value = setup.on && setup.name ? setup.values[form.key] : '';
+  return value ? { target: { kind: 'field', id: '0-0', name: setup.name, type: 'enum[1]' }, value: value, input: '', field: null } : null;
+}
+
 /** "Label: value" as it stands in the description. */
 function valueLine(def, field, value) {
   return '**' + core.escapeMarkdown(field.label) + ':** ' + core.markdownValue(def, field, value);
@@ -411,6 +418,9 @@ function fill(issue, form, def, rev, values, own) {
     if (filled[preset.target.name.toLowerCase()] === true) return;
     writes.push({ target: preset.target, value: preset.value, input: '', field: null });
   });
+  // the name of the form first: the other fields may be shown only for it
+  const mark = formMark(issue.project, form);
+  if (mark) writes.unshift(mark);
   writeFields(issue, writes);
   there.forEach((w) => { w.result = finalResult(issue, w); });
   writes.concat(there).forEach((w) => {

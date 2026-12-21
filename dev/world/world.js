@@ -26,7 +26,7 @@
   const yt = window.FakeYouTrack;
   const nap = (ms) => new Promise((done) => setTimeout(done, ms));
   const copy = (value) => JSON.parse(JSON.stringify(value));
-  const W = window.World = { yt, nap, problems: [], tabs: [], download: '', pending: 0,
+  const W = window.World = { yt, nap, problems: [], tabs: [], download: '', pending: 0, kept: new Map(),
     // beforePost(path, body): a promise that a request to YouTrack waits for, like the question to the admin
     // beforeBackend(path): the same for the app's own backend
     // loseAnswers: the backend does its work, but its answers do not arrive
@@ -84,6 +84,8 @@
     rule = intake.rule;
   });
 
+  /** How many drafts the builder keeps in host.storage. */
+  yt.kept = async () => { await nap(400); return W.kept.size; };
   W.store = () => Core.normalizeStore(JSON.parse(project.extensionProperties.hfStore || 'null'));
   W.form = (key) => W.store().forms[key];
 
@@ -119,6 +121,14 @@
       if (W.loseAnswers && method === 'POST') throw new TypeError('Failed to fetch');
       return answer;
     }),
+    // host.storage: in the browser, so it outlives a window of the builder
+    storage: {
+      getItem: async (key) => (W.kept.has(key) ? W.kept.get(key) : null),
+      setItem: async (key, value) => { W.kept.set(key, String(value)); },
+      removeItem: async (key) => { W.kept.delete(key); },
+      clear: async () => { W.kept.clear(); },
+      getKeys: async () => Array.from(W.kept.keys())
+    },
     fetchYouTrack: counted(async (path, opts, method) => {
       if (method !== 'GET' && W.beforePost) await W.beforePost(path, opts.body);
       const answer = yt.clone(yt.youtrack(path, method, copy(opts.body === undefined ? {} : opts.body)));

@@ -213,18 +213,35 @@ function renderPalette(ed) {
   const state = JSON.stringify([fields && fields.length, free.map((pf) => [pf.id, pf.name, pf.type]), noEmail, files]);
   if (box.dataset.state === state) return;
   box.dataset.state = state;
-  const ticket = TICKET_ITEMS.filter((item) => item.kind !== 'email' || noEmail)
-    .map((item) => paletteItem(item.id, item.name, () => addItem(ed, item)));
+  // Every form has one email field and cannot lose it, so this button leads to it.
+  const ticket = TICKET_ITEMS.map((item) => (item.kind === 'email' && !noEmail
+    ? Object.assign(paletteItem(item.id, item.name, () => openEmailRow(ed)), { title: 'Every form has it. Opens the field.' })
+    : paletteItem(item.id, item.name, () => addItem(ed, item))));
   if (!files) ticket.push(paletteItem('files', 'File upload', () => addFiles(ed)));
   const projectHint = !fields || free.length ? ''
     : fields.length ? 'All project fields are in the form.'
       : 'This project has no custom fields that a form can fill. Supported types: ' +
         Object.keys(FormCore.FIELD_TYPE_INPUTS).map(typeLabel).join(', ') + '.';
+  // what most forms need first
   keepFocus(() => put(box,
-    paletteGroup('Basic fields', 'Saved as a line in the ticket description, unless you choose another place.',
-      BASIC_ITEMS.map((item) => paletteItem('basic-' + item.id, item.name, () => addItem(ed, item)))),
+    paletteGroup('Ticket', '', ticket),
     paletteGroup('Project fields', projectHint, free.map((pf) => paletteItem('pf-' + pf.id, pf.name, () => addProjectField(ed, pf)))),
-    paletteGroup('Ticket', '', ticket)));
+    paletteGroup('Basic fields', 'Saved as a line in the ticket description, unless you choose another place.',
+      BASIC_ITEMS.map((item) => paletteItem('basic-' + item.id, item.name, () => addItem(ed, item))))));
+}
+
+/** Opens the email field of the form, which the palette cannot add a second time. */
+function openEmailRow(ed) {
+  const field = ed.draft.fields.find((f) => f.target && f.target.kind === 'email');
+  if (!field) return;
+  setExpanded(ed, field, true);
+  refreshFields(ed);
+  const label = document.getElementById(fieldMeta(ed, field).uid + '-label');
+  if (label) {
+    keepInView(label, 'center');
+    label.focus({ preventScroll: true });
+  }
+  announce('The form has its email field already. It is open now.');
 }
 
 // ------------------------------------------------------------------ problems
@@ -1162,9 +1179,11 @@ function removeField(ed, field) {
 
 /** Stands where a field was removed, until the list of fields changes again. */
 function removedRow(ed) {
+  const undo = button('Undo', { id: 'hf-undo-remove', onClick: () => undoRemove(ed) });
+  undo.prepend(icon('undo'));
   return h('li', { class: 'hf-removed' },
-    h('span', { text: '"' + (ed.removed.field.label.trim() || 'Untitled field') + '" was removed.' }),
-    button('Undo', { id: 'hf-undo-remove', small: true, variant: 'text', onClick: () => undoRemove(ed) }));
+    h('span', { class: 'hf-removed-text', text: '"' + (ed.removed.field.label.trim() || 'Untitled field') + '" was removed.' }),
+    undo);
 }
 
 function undoRemove(ed) {

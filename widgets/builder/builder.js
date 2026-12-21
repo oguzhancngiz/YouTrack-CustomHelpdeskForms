@@ -20,6 +20,7 @@
  */
 import { initTheme } from './theme.js';
 import { createApi } from './api.js';
+import { createDrafts } from './drafts.js';
 import { h, errorNotice, loader, put, showTop, sleep } from './ui.js';
 import { setSiteLanguage } from './model.js';
 import { mountList } from './view-list.js';
@@ -57,6 +58,9 @@ function createApp(host, entity) {
     Object.keys(app.cache.created).forEach((key) => { if (!app.store.forms[key]) delete app.cache.created[key]; });
   };
   app.api = createApi({ host, project: app.project, getStore: () => app.store, setStore: app.setStore });
+  // unsaved changes of the editor, in this browser (drafts.js)
+  const me = window.YTApp && window.YTApp.me;
+  app.drafts = createDrafts(host, app.project, me ? String(me.id || me.login || '') : '');
 
   /** Opens a view after the current one agreed to close (the editor asks about unsaved changes). */
   let changing = false;

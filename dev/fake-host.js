@@ -317,6 +317,13 @@
       return { store: clone(store) };
     },
 
+    'POST form-field': (body) => {
+      checkRev(body);
+      store.formField = Core.normalizeFormField(body);
+      touch();
+      return { store: clone(store) };
+    },
+
     'POST form/labels': (body) => {
       checkRev(body);
       formOr404(body.key).labels = body.labels === true;
@@ -442,7 +449,7 @@
     m = /^admin\/customFieldSettings\/bundles\/enum\/([^/]+)$/.exec(path);
     if (m && bundles[m[1]]) {
       const old = bundles[m[1]].values;
-      bundles[m[1]].values.splice(0, old.length, ...(body.values || []).map((v, i) => Object.assign({ id: '147-' + entitySeq++, archived: false }, old.find((o) => o.id === v.id), { name: v.name, ordinal: v.ordinal === undefined ? i : v.ordinal })));
+      bundles[m[1]].values.splice(0, old.length, ...(body.values || []).map((v, i) => Object.assign({ id: '147-' + entitySeq++, archived: false }, old.find((o) => o.id === v.id), { name: v.name, ordinal: v.ordinal === undefined ? i : v.ordinal }, v.archived !== undefined && { archived: v.archived })));
       return clone(bundles[m[1]]);
     }
     m = /^admin\/customFieldSettings\/bundles\/enum\/([^/]+)\/values\/([^/]+)$/.exec(path);
@@ -468,6 +475,13 @@
       if (!made) throw fail(404, { error: 'Not Found' });
       if (body.emptyFieldText !== undefined) made.emptyFieldText = body.emptyFieldText;
       ['canBeEmpty', 'isPublic', 'visibleToGroups'].forEach((name) => { if (body[name] !== undefined) made[name] = clone(body[name]); });
+      if (body.condition !== undefined) {
+        // FieldBasedCondition: shown when the list field has one of the values, or is empty (showForNullValue)
+        const by = body.condition && customFields.find((x) => x.id === body.condition.field.id);
+        if (body.condition && (!by || !by.bundle || by === made)) throw bad('A field can only depend on a list field of the project');
+        made.condition = body.condition ? { field: { id: by.id, field: { name: by.field.name } }, showForNullValue: body.condition.showForNullValue === true,
+          values: body.condition.values.map((v) => by.bundle.values.find((x) => x.id === v.id)).filter(Boolean).map((v) => ({ id: v.id, name: v.name })) } : null;
+      }
       return clone(made);
     }
     return undefined;
@@ -656,7 +670,17 @@
 
   // for dev/world, which puts the real backend.js and intake.js behind this YouTrack
   window.FakeYouTrack = { customFields, feedbackForms, tags, youtrack, fail, clone, only };
-  window.YTApp = { locale: 'en', entity: { id: PROJECT.id, key: PROJECT.key, name: PROJECT.name }, register: async () => host };
+  // host.storage of YouTrack 2026.2: per app, in the browser, asynchronous, strings
+  const kept = window.localStorage;
+  const STORE = 'fake-host-storage:';
+  host.storage = {
+    getItem: async (key) => kept.getItem(STORE + key),
+    setItem: async (key, value) => { kept.setItem(STORE + key, String(value)); },
+    removeItem: async (key) => { kept.removeItem(STORE + key); },
+    clear: async () => { Object.keys(kept).filter((k) => k.indexOf(STORE) === 0).forEach((k) => kept.removeItem(k)); },
+    getKeys: async () => Object.keys(kept).filter((k) => k.indexOf(STORE) === 0).map((k) => k.slice(STORE.length))
+  };
+  window.YTApp = { locale: 'en', entity: { id: PROJECT.id, key: PROJECT.key, name: PROJECT.name }, me: { id: '1-1', login: 'admin' }, register: async () => host };
 
   /** Like YouTrack's own editor of an online form, which saves as soon as it opens. */
   function openEditor() {

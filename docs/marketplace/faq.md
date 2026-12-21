@@ -15,6 +15,9 @@ For each published form, an online form with the same title, which you also see 
 **Can I edit the form in Online Forms, too?**
 Change it only in **Custom forms**. YouTrack's own editor (**Edit form** in **Online Forms**) saves as soon as it opens and adds the boxes "Summary" and "Description" to a form that does without them. The list in **Custom forms** then says so and removes them with one click. Until then nothing is lost: what people write into these boxes goes into the description of the ticket.
 
+**What happens to changes that I did not save?**
+When you leave the editor inside the app, it asks whether to save them. YouTrack does not let an app stop you when you open another page, go back or close the tab, so the editor keeps your changes in this browser. When you open the form again, or the list of forms, it offers to restore them.
+
 **Why does YouTrack ask me to approve requests?**
 The app changes your project with your access rights, and YouTrack asks before an app does that. The question appears at the top of the page. **Approve and don't ask again** answers it once for each kind of change. An administrator can approve the requests for everyone in **Administration > Apps > Custom Helpdesk Forms > Access**.
 
@@ -34,7 +37,13 @@ Because you are signed in, and YouTrack knows who you are. Open the link in a pr
 In the ticket summary, the ticket description, a custom field of the project, a tag that is added when a checkbox is checked, or a line in the description. Supported custom field types are string, text, integer, float, date, date and time, enum, owned field, version and build. The editor offers only combinations that can be stored, and it says so when a list in the form does not match the values of the project field.
 
 **How are required fields enforced?**
-Three times. The form marks them with an asterisk. On your website, the form says what is missing before it is sent. In YouTrack, the app checks every request again and refuses it with a message that names the missing fields, so no ticket is created. Attachments cannot be required, because YouTrack adds them only after the ticket exists.
+Three times. The form marks them with an asterisk. On your website, the Send button looks inactive until they are filled in, and the form says under each field what is missing. In YouTrack, the app checks every request again and refuses it with a message that names the missing fields, so no ticket is created. Attachments cannot be required, because YouTrack adds them only after the ticket exists.
+
+**Can a ticket show only the fields of its form?**
+Yes. Below the list of forms, choose **Show only the fields of each form**. The app adds a list field "Form" with the titles of your forms, and every ticket from a form gets its title there. Each project field that your forms fill is then shown only on tickets of those forms, and on tickets without a form, such as those from email. Fields that every ticket needs, fields with a condition of their own and fields that no form fills stay as they are. A hidden field cannot be filled on that ticket, also not by agents.
+
+**Why do ticket numbers sometimes skip one?**
+YouTrack gives a request its number when it arrives, before any app can check it. When the app then refuses the request, for example because a required answer is missing on the direct link, that number is used up. The form on your website checks the answers before it sends them, so there this happens only for requests made by hand. YouTrack does not let an app mark its own fields on the direct link as required, and it does not reuse numbers.
 
 **Do agents work differently with these tickets?**
 No. The result is an ordinary ticket in your helpdesk project, with a summary, a description, custom fields, tags and a reporter. Replies, SLA policies and workflows work as before. A workflow rule of your own that reads the summary of new tickets must accept an empty one, because the app may write it after your rule has run.

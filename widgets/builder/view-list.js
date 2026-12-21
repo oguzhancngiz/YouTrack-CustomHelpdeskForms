@@ -18,13 +18,14 @@
  */
 import {
   h, button, badge, notice, errorNotice, confirmDialog, openDialog, announce, withBusy, downloadText, formatDate,
-  viewHeading, keepFocus, keepInView, holdQuestions, put
+  viewHeading, keepFocus, keepInView, holdQuestions, put, errorText
 } from './ui.js';
 import { linkButtons, directLink } from './form-link.js';
 import { projectErrors, formStatus, onWebsite, savedText, droppedText } from './model.js';
 import { linkTrouble, updateEntry, comparePage, addedBoxes, addedText } from './online-form.js';
 import { onlyHere, updatesRunning } from './label-fields.js';
 import { nameList } from './label-dialog.js';
+import { formFieldPlan, formFieldCurrent, applyFormField, keepFormField } from './form-field.js';
 
 const FormCore = window.FormCore;
 // more than the backup of a full store (MAX_STORE_CHARS in backend.js) in any script, also with line breaks
@@ -65,6 +66,7 @@ function versionCount(count) {
 export function mountList(app) {
   const el = h('section', { class: 'hf-view', attrs: { 'aria-labelledby': 'hf-list-title' } });
   const messages = h('div', { class: 'hf-messages' });
+  const kept = h('div');
   const listArea = h('div');
   // what is wrong with the direct links: form key → 'gone' | 'off' | 'boxes' | 'old' (linkTrouble)
   const trouble = new Map();
@@ -120,7 +122,75 @@ export function mountList(app) {
       h('ul', { class: 'hf-forms', attrs: { 'aria-label': 'Forms' } }, forms.map(formCard)),
       h('div', { class: 'hf-row hf-list-foot' },
         button('Export backup', { id: 'hf-export', small: true, variant: 'text', onClick: exportBackup }),
-        button('Import backup', { id: 'hf-import', small: true, variant: 'text', onClick: () => fileInput.click() })));
+        button('Import backup', { id: 'hf-import', small: true, variant: 'text', onClick: () => fileInput.click() })),
+      ticketFieldsPart());
+  }
+
+  // ---------------------------------------------------------------- the fields of each form on its tickets (form-field.js)
+
+  function ticketFieldsPart() {
+    const setup = app.store.formField;
+    const fields = app.cache.fields;
+    const body = [];
+    if (!fields) body.push(h('p', { class: 'hf-hint', text: 'Loading the fields of the project…' }));
+    else if (setup.on) {
+      body.push(h('p', { text: 'Each ticket shows only the fields of its form. The field "' + setup.name + '" says which form a ticket came from; ' +
+        'tickets from email and other channels show all fields.' }));
+      const error = app.cache.formFieldError;
+      if (error || !formFieldCurrent(app.store, fields)) {
+        body.push(notice('warning', h('p', { text: (error ? 'The fields could not be brought up to date: ' + errorText(error) : 'Some fields do not follow the forms yet.') }),
+          h('p', null, button('Update the fields', { id: 'hf-ticket-fields-update', small: true, variant: 'primary', onClick: (e, btn) => setTicketFields(btn, true) }))));
+      }
+      body.push(h('div', { class: 'hf-row' }, button('Show all fields again…', { id: 'hf-ticket-fields-off', small: true, onClick: (e, btn) => askTicketFields(btn, false) })));
+    } else {
+      body.push(h('p', { text: 'Every ticket shows all custom fields of the project. You can show on each ticket only the fields that its form fills.' }),
+        h('div', { class: 'hf-row' }, button('Show only the fields of each form…', { id: 'hf-ticket-fields-on', small: true, onClick: (e, btn) => askTicketFields(btn, true) })));
+    }
+    return h('section', { class: 'hf-section hf-ticket-fields', attrs: { 'aria-labelledby': 'hf-ticket-fields-title' } },
+      h('h2', { id: 'hf-ticket-fields-title', text: 'Fields on tickets' }), ...body);
+  }
+
+  async function askTicketFields(btn, on) {
+    const fields = app.cache.fields || [];
+    const plan = formFieldPlan(app.store, fields, on);
+    const title = (key) => app.store.forms[key].def.title || key;
+    const item = (c) => h('li', null, h('strong', { text: c.pf.name }), ': ' + c.forms.map(title).join(', '));
+    const content = on ? [
+      h('p', { text: (plan.field ? 'The field "' + plan.field.name + '"' : 'A new list field "Form"') + ' gets the titles of your forms, and every ticket from a form gets its title there.' }),
+      plan.conditions.length ? h('p', { text: 'These fields are then shown only on tickets of the forms that fill them, and on tickets without a form:' }) : null,
+      plan.conditions.length ? h('ul', null, plan.conditions.filter((c) => c.forms).map(item)) : h('p', { text: 'No field needs a condition now. Fields that your forms fill later get one when you save the form.' }),
+      plan.kept.length ? h('p', { class: 'hf-hint', text: 'Shown on every ticket: ' + plan.kept.map((k) => k.pf.name + ' (' + k.why + ')').join(', ') + '. Fields that no form fills stay as they are, too.' }) : null,
+      h('p', { class: 'hf-hint', text: 'A hidden field cannot be filled on that ticket, also not by agents. Change the form of the ticket, or come back here, to show it again. ' +
+        'YouTrack may ask you to approve each change.' })
+    ] : [
+      h('p', { text: 'All fields are shown on all tickets again. The field "' + app.store.formField.name + '" stays, so tickets keep the name of their form; ' +
+        'you can remove it in Project settings > Custom Fields.' })
+    ];
+    const ok = await confirmDialog({
+      title: on ? 'Show only the fields of each form?' : 'Show all fields again?',
+      body: content,
+      confirmLabel: on ? 'Set up' : 'Show all fields',
+      returnFocus: () => btn
+    });
+    if (ok) await setTicketFields(btn, on);
+  }
+
+  async function setTicketFields(btn, on) {
+    await withBusy(btn, async () => {
+      const release = holdQuestions();
+      try {
+        await applyFormField(app, on, { onStep: (text) => { btn.textContent = text; } });
+        app.cache.formFieldError = null;
+        showMessage(notice('success', h('p', { attrs: { role: 'status' }, text: on ? 'Each ticket now shows only the fields of its form.' : 'All tickets show all fields again.' })));
+      } catch (e) {
+        app.cache.formFieldError = on ? e : null;
+        showError(e);
+      } finally {
+        release();
+      }
+    });
+    rerender();
+    keepInView(messages);
   }
 
   /** The way to the first ticket, for the empty list and for "How it works". */
@@ -351,6 +421,7 @@ export function mountList(app) {
       } else showError(e);
       return;
     }
+    keepFormField(app).then(() => { if (el.isConnected) rerender(); }); // the value of the form is archived
     let text = '"' + title + '" was deleted.';
     let kind = 'success';
     if (published && trouble.get(form.key) !== 'gone') {
@@ -565,6 +636,7 @@ export function mountList(app) {
       announce(text + (warnings.length ? ' Some settings do not fit this project. The list is above the forms.' : ''));
       // a replaced form keeps its link, which still shows the version from before: the cards say so now
       await checkPages();
+      keepFormField(app).then(() => { if (el.isConnected) rerender(); });
     } catch (e) {
       showError(e);
     }
@@ -605,13 +677,29 @@ export function mountList(app) {
     h('div', { class: 'hf-header' },
       h('div', { class: 'hf-header-text' }, Object.assign(viewHeading('Custom helpdesk forms'), { id: 'hf-list-title' }), intro),
       toolbar),
+    kept,
     messages,
     listArea,
     fileInput);
   render();
 
+  /** Changes that the editor kept in this browser because the admin left without saving (drafts.js). */
+  async function showKept() {
+    const drafts = (await app.drafts.list()).filter((d) => !d.formKey || app.store.forms[d.formKey]);
+    if (!el.isConnected || !drafts.length) return;
+    const name = (d) => (d.formKey ? app.store.forms[d.formKey].def.title || d.formKey : (d.title || 'Untitled') + ' (new form)');
+    const box = notice('warning',
+      h('p', { text: 'You left ' + (drafts.length === 1 ? 'a form' : drafts.length + ' forms') + ' without saving. This browser kept the changes:' }),
+      h('div', { class: 'hf-row' }, drafts.map((d, i) => button(name(d) + ' · ' + formatDate(d.at), {
+        id: 'hf-kept-' + i, small: true, onClick: () => app.go('editor', d.formKey ? { key: d.formKey } : {})
+      }))));
+    box.classList.add('hf-kept');
+    put(kept, box);
+  }
+
   function mounted() {
     checkProject();
+    showKept();
   }
 
   return { el, mounted, destroy() {}, canLeave: async () => true };
