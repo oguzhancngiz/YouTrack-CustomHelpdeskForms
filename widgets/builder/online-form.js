@@ -140,7 +140,8 @@ export function pageContent(form, info, fields, labels = new Map()) {
     }
     if (kind === 'email' && form.labels) {
       const place = emailLabelPlace(form.def, field.label);
-      if (place === 'above') text(esc(field.label));
+      // YouTrack hides its email box from people who are signed in, but not this text: it says why nothing is under it
+      if (place === 'above') text(esc(field.label) + '  \n_' + esc(say(def, 'pageSignedIn')) + '_');
       blocks.push({ type: BLOCK_TYPES.email, description: [place === 'help' && field.label, field.help].filter(Boolean).join('\n') });
       return;
     }

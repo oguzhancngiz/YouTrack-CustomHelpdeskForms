@@ -474,7 +474,7 @@ async function run(M, P) {
   app.store.forms.f.carrier.page = null;
   eq('two updates at once run one after the other', [await Promise.all([P.updateEntry(app, 'f'), P.updateEntry(app, 'f')]), calls.splice(0)], [[true, false], ['carrier/page']]);
   const names = () => online.blocks.slice().sort((a, b) => a.ordinal - b.ordinal).map((b) => (b.text ? 'TEXT ' + b.text : b.fieldId ? site.find((x) => x.id === b.fieldId).title : b.type.replace('FeedbackBlock', '')) + (b.description ? ' (' + b.description + ')' : ''));
-  eq('label fields: the page has the labels only', names(), ['TEXT E-posta adresiniz', 'Email', 'Ad Soyad*', 'KVKK: okudum*', 'Tutar', 'Öncelik', 'City (Where you live)', 'SimilarEntities']);
+  eq('label fields: the page has the labels only', names(), ['TEXT E-posta adresiniz  \n_' + C.t('tr', 'pageSignedIn') + '_', 'Email', 'Ad Soyad*', 'KVKK: okudum*', 'Tutar', 'Öncelik', 'City (Where you live)', 'SimilarEntities']);
   eq('label fields: text of the empty boxes', site.slice(-4).map((x) => [x.empty, x.hidden, x.isPublic]), [['\u2800', '4-5', false], ['Seçin…', '4-5', false], ['Örnek: 12,5', '4-5', false], ['Seçin…', '4-5', false]]);
   eq('label fields: nothing left to do', [current(), await P.updateEntry(app, 'f'), calls.splice(0)], [true, false, []]);
   eq('label fields: the record for the rule', Object.entries(app.store.forms.f.carrier.page.fields).map(([k, x]) => k + '=' + x.name + ':' + C.STAMP_RE.test(x.stamp)), ['s=' + label('Ad Soyad') + ':true', 'k=' + label('KVKK okudum') + ':true', 'n=' + label('Tutar', 2) + ':true', 'o=' + label('Öncelik', 2) + ':true']);
@@ -585,7 +585,8 @@ async function run(M, P) {
   };
   eq('email label: a form in the language of YouTrack', [emailBlocks('en', 'Your email address', 'en'), emailBlocks('en', 'Work email', 'en'), emailBlocks('de', 'Ihre E-Mail-Adresse', 'de_DE')], ['', 'help: Work email', '']);
   eq('email label: a form in another language', [emailBlocks('de', 'Ihre E-Mail-Adresse', 'en'), emailBlocks('tr', 'E-posta adresiniz', 'en'), emailBlocks('en', 'Your email address', 'fr'), emailBlocks('de', 'E-Mail', 'en'), emailBlocks('tr', 'Şirket e-postası', 'en')],
-    ['above: Ihre E-Mail-Adresse', 'above: E-posta adresiniz', 'above: Your email address', '', 'above: Şirket e-postası']);
+    // with the note for people who are signed in: YouTrack hides its box from them, but not the text above it
+    ['above: Ihre E-Mail-Adresse', 'above: E-posta adresiniz', 'above: Your email address', '', 'above: Şirket e-postası'].map((x, i) => x && x + '  \n_' + C.t(['de', 'tr', 'en', 'de', 'tr'][i], 'pageSignedIn') + '_'));
   eq('email label: a form in the language of the viewer', [emailBlocks('auto', 'E-posta adresiniz', 'en'), emailBlocks('auto', 'Ihre E-Mail-Adresse', 'tr'), emailBlocks('auto', 'Work email', 'en'), emailBlocks('auto', '电子邮件', 'en')], ['', '', 'help: Work email', 'help: 电子邮件']);
   const auto = (siteTag) => { M2.setSiteLanguage(siteTag); const def = C.normalizeDefinition({ title: 'T', locale: 'auto', fields: small.fields }).def; const c = P.pageContent({ def, labels: true, history: [], carrier: {}, rev: 1 }, { blocks: [] }, site); return [def.locale, c.page.lang, c.confirmationText]; };
   eq('auto: the page has the language of YouTrack and the record knows it', [auto('de'), auto('fr')], [['auto', 'de', C.t('de', 'success')], ['auto', 'en', C.t('en', 'success')]]);

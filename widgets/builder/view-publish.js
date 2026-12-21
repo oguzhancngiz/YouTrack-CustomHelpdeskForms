@@ -30,7 +30,7 @@ import {
 import { readPageUrl, linkButtons, directLink } from './form-link.js';
 import { formStatus, onSite } from './model.js';
 import { keepFormField } from './form-field.js';
-import { updateEntry, comparePage, stepText, boxProblem, emailLabelPlace, addedBoxes, addedText } from './online-form.js';
+import { updateEntry, comparePage, stepText, boxProblem, addedBoxes, addedText } from './online-form.js';
 import { makeLabelFields, inTurn, onlyHere, updatesRunning, dateBoxes, numberBoxes } from './label-fields.js';
 import {
   labelFacts, labelChoice, confirmOnlyLabels, confirmBothNames, approvalText, stoppedNotice, nameList, dateWarning, numberWarning
@@ -329,6 +329,8 @@ export function mountPublish(app, params) {
       linkLine('hf-link', directLink(f, app.base), 'hf-part-link-title', !list.length),
       h('p', { class: 'hf-hint', id: 'hf-link-hint', text: 'Anyone who has this link can fill in the form, without a YouTrack account. ' +
         'The link stays the same when you change the form.' }),
+      h('p', { class: 'hf-hint', id: 'hf-link-signed-in', text: '"Open form" shows the page as your customers see it. When you open the link itself while you are ' +
+        'signed in to YouTrack, it has no box for the email address: YouTrack makes you the reporter.' }),
       isInternal(app.base) ? h('p', { class: 'hf-hint', text: 'It starts with ' + app.base + ', the address at which you opened YouTrack. ' +
         'If your customers cannot open this address, open YouTrack at its public address and copy the link there.' }) : null,
       pub.entryCurrent === false ? null : labelsLine(f),
@@ -394,8 +396,6 @@ export function mountPublish(app, params) {
         'YouTrack draws this page. The app fills in your title, texts and fields, but it cannot change the look. Radio buttons and single checkboxes are lists there, and help texts open with a question mark.',
         f.labels && f.def.fields.some((field) => field.input === 'date')
           ? 'People type dates there (' + FormCore.t(onSite(f.def).locale, 'dateFormat') + '), and the app checks them: YouTrack\'s own date box can save the day before or after the chosen one.' : '',
-        'YouTrack does not ask you for the email address, because it knows who you are' +
-          (f.labels && f.def.fields.some((field) => field.target.kind === 'email' && emailLabelPlace(f.def, field.label) === 'above') ? '; only your label for it is there' : '') + '. To see the page as your customers do, open the link in a private window.',
         similar ? '"Similar Tickets and Articles" finds nothing on this page: it needs YouTrack\'s own Summary box.' : '',
         !f.def.attachments.enabled && takesFiles(f)
           ? 'The page still has a box for attachments, because an earlier version of this form takes files. It goes away when you accept only the latest version (Advanced).' : ''

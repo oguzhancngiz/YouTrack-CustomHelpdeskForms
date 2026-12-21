@@ -18,6 +18,7 @@
  *   - the direct link: YouTrack's own page of the online form, which the builder fills with the fields of the custom form
  *     (online-form.js). It never changes;
  *   - the address of a page on the admin's own website (Form.pageUrl), only kept for copying.
+ * "Open form" opens a direct link as visitors see it (visitorLink).
  */
 import { h, button, announce, copyText } from './ui.js';
 
@@ -34,6 +35,18 @@ function servedFrom() {
 /** YouTrack's own page of the online form. */
 export function directLink(form, base) {
   return (base || servedFrom()).replace(/\/+$/, '') + '/form/' + form.carrier.uuid;
+}
+
+const DIRECT = /^(.*)\/form\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i;
+
+/**
+ * The address that shows a direct link as people who are not signed in see it. On /form/{uuid} YouTrack makes a signed-in
+ * person the reporter and hides the box for the email address, so the admin would not see what customers see;
+ * /form-without-authorization?id={uuid} shows the page without the sign-in (measured 2026-12-21). Other addresses stay.
+ */
+export function visitorLink(url) {
+  const m = DIRECT.exec(String(url || ''));
+  return m ? m[1] + '/form-without-authorization?id=' + m[2] : url;
 }
 
 /** { url } from what the admin typed, or { error }. A missing protocol becomes https://. */
@@ -81,9 +94,11 @@ export function linkButtons({ url, idPrefix, describedBy, onBlocked, field = nul
       window.setTimeout(() => { btn.textContent = 'Copy link'; }, COPIED_MS);
     }
   });
+  const visitor = visitorLink(url);
   const open = h('a', {
-    id: idPrefix + 'open', class: 'hf-btn hf-btn-default' + (small ? ' hf-btn-small' : ''), href: url, target: '_blank', rel: 'noopener noreferrer',
-    text: 'Open form', attrs: { 'aria-describedby': describedBy }
+    id: idPrefix + 'open', class: 'hf-btn hf-btn-default' + (small ? ' hf-btn-small' : ''), href: visitor, target: '_blank', rel: 'noopener noreferrer',
+    text: 'Open form', title: visitor !== url ? 'Opens the form as your customers see it, also while you are signed in.' : undefined,
+    attrs: { 'aria-describedby': describedBy }
   });
   return [copy, open];
 }

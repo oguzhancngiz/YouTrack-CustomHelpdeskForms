@@ -953,6 +953,24 @@
       ]];
     },
 
+    // ---- a person who is signed in: YouTrack hides its email box, not the text of the form above it
+
+    async 'the link says why a signed-in person has no email box'() {
+      const tab = await W.open();
+      await tab.newForm('Kontakt');
+      await tab.pick('hf-set-locale', 'Deutsch');
+      await tab.publish();
+      const page = titles('kontakt');
+      const hint = tab.text('#hf-link-signed-in');
+      // "Open form" opens the page without the sign-in of the admin; "Copy link" and the box keep the link itself
+      const { uuid } = W.form('kontakt').carrier;
+      const open = tab.el('hf-link-open').getAttribute('href');
+      const shown = tab.el('hf-link-url').value;
+      return [[page.filter((t) => /E-Mail/.test(t)), page.indexOf('Email') > 0, /as your customers see it/.test(hint),
+        open.endsWith('/form-without-authorization?id=' + uuid), shown.endsWith('/form/' + uuid)],
+        [['Ihre E-Mail-Adresse  \n_Wird nicht abgefragt, wenn Sie angemeldet sind._'], true, true, true, true]];
+    },
+
     async 'a deleted form archives its value'() {
       const tab = await W.open();
       await tab.newForm('Contact');

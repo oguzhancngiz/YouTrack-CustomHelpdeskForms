@@ -58,6 +58,11 @@ envelope and error tags. Read it first. Never duplicate its rules elsewhere: cal
   the user "guest", whose language cannot be chosen in the list of users. The language of the form has no influence, and neither
   has the browser or a parameter of the address; `/form-without-authorization?id=` has the system language, too. Only
   YouTrack's own embedding code takes `data-lang`.
+- On `/form/{uuid}` YouTrack makes a signed-in person the reporter and hides the box "Email address" (agents of the project get
+  "Reporter or email address" instead); the API sends the same blocks to everybody, the page decides (measured 2026-12-21). A
+  text block above the box stays, so the label of the form that stands there (`emailLabelPlace` 'above') carries `pageSignedIn`.
+  `/form-without-authorization?id={uuid}` shows the page as people who are not signed in see it, also to a signed-in admin, and
+  then shows `/form/{uuid}` in the address bar: "Open form" in the builder uses it (`visitorLink`), "Copy link" copies `/form/{uuid}`.
 - `POST .../feedbackForms/{formId}` with `{title, confirmationText, blocks: [...]}` replaces all blocks; blocks with an
   `id` are kept, and an unknown `id` is dropped without an error. A `CustomFieldFeedbackBlock` needs
   `projectField: {id, $type}`. User fields are refused.
