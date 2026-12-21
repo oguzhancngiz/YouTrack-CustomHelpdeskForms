@@ -24,19 +24,27 @@ names of menus and buttons.
 
 All screenshots are 1280 × 800 PNG files in the light theme, without the window of the browser. The people, companies and
 requests in them are made up. The pages of YouTrack are from YouTrack Cloud. The builder runs in its development preview (`dev/`), so that the
-pictures have no real project and no real address; it is the same code that YouTrack shows in this place.
+pictures have no real project and no real address; it is the same code that YouTrack shows in this place. In the ticket, the
+assignee is hidden, and Online Forms shows only three of the forms of the test project.
+
+The video (3:14, 1920 × 1080, English voice) shows the same steps as the GIF. It is too large for the repository: it is in the
+release package (`5-Video`), with English subtitles (`.srt`). Upload it to YouTube and add the link under Media, after the GIF.
 
 | File | Caption |
 | --- | --- |
-| demo.gif | All features in 12 steps: from a new form to a ticket, your own website, CAPTCHA and backup. |
+| demo.gif | All features in 18 steps: from a new form to Online Forms, the ticket with only the fields of its form, your own website, unsaved changes, CAPTCHA and backup. |
 | screenshot-1-editor.png | Build the form in the settings of your helpdesk project. The preview changes with every edit. |
 | screenshot-2-saved-to.png | Every field has your own label. "Saved to" decides where the answer goes: here the full name becomes the ticket summary. |
 | screenshot-3-publish.png | Publish the form and choose what the direct link shows: only your labels, or YouTrack's names, too. |
 | screenshot-4-direct-link.png | The direct link as people see it. They need no YouTrack account. |
-| screenshot-5-ticket.png | The result is an ordinary ticket with every answer where you want it. |
+| screenshot-5-ticket.png | The result is an ordinary ticket with every answer where you want it. "Form" shows which form it came from. |
 | screenshot-6-forms.png | All forms of the project: a draft, a paused form and a published one with its link. |
 | screenshot-7-website.png | The same form on your own website, with files that people can add and remove. |
 | screenshot-8-languages.png | A form can speak English, German or Turkish, or adapt to the language of YouTrack and of the browser. |
+| screenshot-9-online-forms.png | Every published form is in YouTrack's Online Forms, too, next to the forms you already have. |
+| screenshot-10-fields-on-tickets.png | One click shows on each ticket only the fields of its form. |
+| extra/website-required.png | On a website, Send looks inactive until the required answers are there; pressed early, each field says what is missing. |
+| extra/unsaved-changes.png | Leaving the editor with unsaved changes asks first. |
 | extra/dark-theme.png | The dark theme, for the README. Marketplace pictures should show the default theme. |
 
 ## Before you publish

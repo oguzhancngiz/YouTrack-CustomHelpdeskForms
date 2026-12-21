@@ -181,6 +181,8 @@ value, so that its tickets follow, and the value of a deleted form is archived. 
 answers, which the conditions may hide otherwise. Measured live (2026-12-21): the setup, the condition with `showForNullValue`, a ticket
 of a form that fills the field (shown) and one of a form that does not (hidden). Not measured: whether YouTrack's page shows the own box
 of such a field while the list field is not on the page; `boxProblem` assumes it, because the empty value meets the condition.
+The editor says nothing about such a condition when tickets of the form show the field; when the form fills a field that the
+condition does not show for it yet, it says that saving adds the form (`formFieldShows`). Other conditions keep their warnings.
 YouTrack gives a request its number before the rule sees it, so a refused request uses up a number. `required` of a block of an online
 form is read-only: it follows `canBeEmpty` of the project field (measured 2026-12-21).
 

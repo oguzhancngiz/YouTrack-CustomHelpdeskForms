@@ -931,15 +931,24 @@
       await tab.save();
       await W.settle();
       const renamed = [form.bundle.values.map((v) => v.name + (v.archived ? ' (archived)' : '')), condition('Notes')];
+      // the editor says nothing about the condition of its own form, and that saving adds a form that fills the field later
+      const own = tab.text('.hf-fields');
       await tab.click('All forms');
+      await tab.click('hf-form-order_edit');
+      await tab.pick(tab.of(2, 'target'), 'Notes');
+      const added = tab.text('.hf-fields');
+      await tab.click('All forms');
+      await tab.click('hf-leave-discard');
+      const notes = [/only when|does not set/.test(own), /once you save it/.test(added), /does not set/.test(added)];
       await tab.click('hf-ticket-fields-off');
       await tab.click('Show all fields');
       const off = [condition('Notes'), condition('Order number'), W.store().formField.on, !!field('Form')];
-      return [[/A new list field "Form"/.test(asked), setUp, tickets, renamed, off], [
+      return [[/A new list field "Form"/.test(asked), setUp, tickets, renamed, notes, off], [
         true,
         [true, ['Contact', 'Order'], ['Contact', '(or empty)'], ['Order', '(or empty)'], null, true],
         [['Contact', 'my note', null], ['Order', null, 4711]],
         [['Contact us', 'Order'], ['Contact us', '(or empty)']],
+        [false, true, false],
         [null, null, false, true]
       ]];
     },

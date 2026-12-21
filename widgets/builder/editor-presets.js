@@ -22,6 +22,7 @@ import {
 } from './ui.js';
 import { typeLabel, isBundleType, isMultiType, findTargetField, findTag, lostField, archivedNames, conditionText } from './model.js';
 import { savingFields } from './label-fields.js';
+import { formFieldShows } from './form-field.js';
 
 const FormCore = window.FormCore;
 const LIMITS = FormCore.LIMITS;
@@ -164,8 +165,11 @@ function fixedRow(ed, preset, index) {
       announce('The fixed value now uses "' + present.name + '". Check its value.');
     }
   }) : null;
-  const condition = pf && pf.condition
-    ? notice('info', h('p', { text: 'The project shows "' + pf.name + '" only when ' + conditionText(pf.condition) + '. Other tickets do not get this value.' }))
+  const own = pf && pf.condition ? formFieldShows(ed.app.store, pf, ed.key) : null;
+  const condition = pf && pf.condition && !own
+    ? notice('info', h('p', { text: own === false
+      ? 'Tickets of this form show "' + pf.name + '" once you save it: saving adds the form to the ones that "' + pf.condition.field + '" shows it for.'
+      : 'The project shows "' + pf.name + '" only when ' + conditionText(pf.condition) + '. Other tickets do not get this value.' }))
     : null;
   return h('li', { class: 'hf-card hf-preset' },
     h('div', { class: 'hf-preset-row' },

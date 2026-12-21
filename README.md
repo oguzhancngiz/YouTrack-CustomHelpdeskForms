@@ -2,7 +2,7 @@
 
 Helpdesk forms with your own labels for [YouTrack](https://www.jetbrains.com/youtrack/). Decide what a form asks, which answers are required, and where each answer is saved in the ticket. People fill in the form through a link or on your website, without a YouTrack account.
 
-![All features in 12 steps: labels, where answers are saved, project fields, language, fixed values, publishing, filling in, the ticket, your own website, CAPTCHA and backup](docs/marketplace/screenshots/demo.gif)
+![All features in 18 steps: labels, where answers are saved, project fields, required answers, undo, language, fixed values, publishing, the forms in Online Forms, only the fields of each form on its tickets, filling in, the ticket, your own website, the Send button, unsaved changes, CAPTCHA and backup](docs/marketplace/screenshots/demo.gif)
 
 An online form in YouTrack shows YouTrack's names: "Summary", "Description" and the names of your project fields. With this app you type the labels yourself. Ask for "Full name" and save it as the ticket summary. Ask "How urgent is it?" and save the answer to Priority.
 
@@ -10,12 +10,13 @@ An online form in YouTrack shows YouTrack's names: "Summary", "Description" and 
 
 - **Your own labels.** Every field has the label you type, with an optional help text and placeholder. 13 field types: single-line and multi-line text, email address, phone number, web address, number, whole number, date, date and time, dropdown list, radio buttons, checkboxes for several choices and a single checkbox. File upload can be added to every form.
 - **Saved where you choose.** The ticket summary, the ticket description, a custom field of the project (string, text, integer, float, date, date and time, enum, owned field, version or build), a tag that a checkbox adds, or a line in the description. The editor offers only combinations that can be stored, and it says so when the form no longer fits the project.
-- **Required answers.** The form marks them, and the app checks every request again in YouTrack. A request without a required answer is refused with a message that names the missing fields, and no ticket is created.
+- **Required answers.** The form marks them, and the app checks every request again in YouTrack. A request without a required answer is refused with a message that names the missing fields, and no ticket is created. On your website, Send looks inactive until the required answers are there, and each field says what is missing.
 - **A direct link.** Each form has a page on your YouTrack address. The link stays the same when you change the form. You choose whether the page shows only your labels, or your labels above YouTrack's names.
 - **Your own website.** Copy the code into one of your pages, or download a complete web page. The code contains the whole form and needs no files from other servers.
 - **Values every ticket gets.** Fixed values for project fields, and tags. Customers do not see them.
+- **Only the fields of each form on its tickets.** One click below the list of forms adds a list field "Form" with the titles of the forms. Every ticket gets the title of its form there, and the project fields that a form fills are shown only on its tickets (and on tickets without a form, such as those from email).
 - **Languages.** The texts that a form adds itself, such as error messages, have the language of YouTrack on the link and of the browser on your website. Or choose English, German or Turkish for a form.
-- **An editor with a preview.** Drag fields to move them, undo a removal, see every change at once. Problems are listed with the buttons that solve them.
+- **An editor with a preview.** Drag fields to move them, undo a removal, see every change at once. Problems are listed with the buttons that solve them. Leaving with unsaved changes asks first, and changes are kept in the browser when the page closes.
 - **Protection against spam.** A hidden field and a minimum time on your website, and CAPTCHA (Google reCAPTCHA, through YouTrack) for the link and the website.
 - **Pause, backup, earlier versions.** Website code of the last 30 versions keeps working until you accept only the latest one.
 - **YouTrack look.** Ring UI colors, light and dark theme, usable with the keyboard.
@@ -28,7 +29,7 @@ An online form in YouTrack shows YouTrack's names: "Summary", "Description" and 
 
 ![A form leads to a ticket: the page or your website sends the answers to YouTrack, the app checks them and saves each one where the form says](docs/how-it-works.svg)
 
-Every published form has a YouTrack online form behind it. The builder fills the page of that online form with the title, texts and fields of your form. When somebody sends it, a rule of the app checks the answers against the form that is stored in your project and turns them into the ticket you designed, or refuses the request with a message.
+Every published form has a YouTrack online form behind it, which you also see under **Online Forms** in the project. The builder fills the page of that online form with the title, texts and fields of your form. When somebody sends it, a rule of the app checks the answers against the form that is stored in your project and turns them into the ticket you designed, or refuses the request with a message.
 
 YouTrack writes the name of a custom field next to its box and does not let anyone change the names "Summary" and "Description". To show **only your labels** on the direct link, the app adds one custom field for each label. These fields carry the answers to the place you chose. The app then empties them, and neither agents nor customers see them on tickets. [CONTRACT.md](CONTRACT.md) describes this and everything else in detail.
 

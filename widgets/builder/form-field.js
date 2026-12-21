@@ -43,6 +43,18 @@ export function formValues(store) {
   return names;
 }
 
+/**
+ * Whether tickets of the form `key` show the project field `pf`, when its condition is the one of this setup: true, or false
+ * until the form is saved (saving adds the form to the condition). null: the field has another condition, or none.
+ */
+export function formFieldShows(store, pf, key) {
+  const setup = store.formField || {};
+  const c = pf && pf.condition;
+  if (!setup.on || !c || !setup.name || c.field.toLowerCase() !== setup.name.toLowerCase()) return null;
+  const value = key && setup.values ? setup.values[key] : '';
+  return !!value && c.values.indexOf(value) >= 0;
+}
+
 /** The names of the custom fields that a form fills, in its present version or in one that websites may still use. */
 function filledBy(form) {
   const names = new Set();

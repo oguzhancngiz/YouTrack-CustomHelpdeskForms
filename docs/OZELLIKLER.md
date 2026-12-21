@@ -1,6 +1,6 @@
 # Custom Helpdesk Forms – özellik listesi
 
-Sürüm 1.6.4. Girdi türleri, eşleşmeler ve sınırlar koddan alındı (`form-core.js`). Uygulamanın arayüzü İngilizcedir; düğme ve menü adları bu yüzden İngilizce yazıldı.
+Sürüm 1.6.5. Girdi türleri, eşleşmeler ve sınırlar koddan alındı (`form-core.js`). Uygulamanın arayüzü İngilizcedir; düğme ve menü adları bu yüzden İngilizce yazıldı.
 
 ## Form alanları (13 girdi türü)
 
@@ -43,13 +43,15 @@ Her alanda:
 - **Direct link:** YouTrack hesabı gerektirmez. Form değişse de adres aynı kalır.
   - **Only my labels:** sayfada yalnız yazdığınız etiketler görünür.
   - YouTrack'in adlarıyla birlikte: etiketleriniz YouTrack'in alan adlarının üstünde durur.
-- **Web sitesi:** sayfanıza yapıştıracağınız kod ya da indirilebilir tam bir sayfa. Kod, formun tamamını içerir; başka sunucudan dosya almaz.
+- **Web sitesi:** sayfanıza yapıştıracağınız kod ya da indirilebilir tam bir sayfa. Kod, formun tamamını içerir; başka sunucudan dosya almaz. Zorunlu alanlar dolana kadar **Send** soluk görünür; erken basılırsa her alanın altında neyin eksik olduğu yazar.
+- **Online Forms:** yayımlanan her form, projenin **Channels → Online Forms** listesinde de görünür (YouTrack'in kendi formlarının yanında). Değişiklikleri yalnız uygulamadan yapın.
 - **CAPTCHA:** link ve web sitesi için, isteğe bağlı. YouTrack'te Google reCAPTCHA anahtarları gerekir.
 
 ## Formları yönetme
 
 - **Kayıtta yalnız formun alanları:** Form listesinin altındaki **Show only the fields of each form** ile projeye "Form" adında bir liste alanı eklenir. Her talep geldiği formun adını bu alana yazar; formların doldurduğu proje alanları yalnız o formlardan gelen kayıtlarda (ve formsuz kayıtlarda) görünür. Zorunlu alanlar, kendi koşulu olan alanlar ve hiçbir formun doldurmadığı alanlar değişmez.
 
+- **Kaydedilmemiş değişiklikler:** düzenleyiciden kaydetmeden çıkarken "Save your changes?" sorulur. Sayfa kapanırsa değişiklikler tarayıcıda saklanır ve tekrar gelindiğinde geri yüklenmesi önerilir. Yanlışlıkla silinen alan **Undo** ile yerine döner.
 - **Pause / Resume:** yeni talepleri geçici olarak durdurur.
 - **Export backup / Import backup:** formları dosyaya yedekler, aynı ya da başka bir projeye alır.
 - **Onarma düğmeleri:** silinen veya kapatılan online form, adı değişen ya da silinen proje alanı, YouTrack'in kendi düzenleyicisinin eklediği "Summary" ve "Description" kutuları.

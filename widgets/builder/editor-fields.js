@@ -33,6 +33,7 @@ import {
 } from './model.js';
 import { boxProblem, emailLabelPlace } from './online-form.js';
 import { savingFields } from './label-fields.js';
+import { formFieldShows } from './form-field.js';
 
 const FormCore = window.FormCore;
 const LIMITS = FormCore.LIMITS;
@@ -916,7 +917,8 @@ function fieldNotes(ed, field, m, onlyEmail) {
   }
   const pf = projectFieldFor(ed, target);
   if (pf) {
-    if (pf.condition) nodes.push(conditionNote(ed, pf));
+    const shown = pf.condition ? conditionNote(ed, pf) : null;
+    if (shown) nodes.push(shown);
     if (pf.required && !field.required) {
       nodes.push(noteLine('info', 'The project does not want "' + pf.name + '" to be empty. Turn on "Required" if every customer should fill it in.'));
     }
@@ -961,9 +963,18 @@ function pageNote(ed, field) {
   return 'On the direct link, YouTrack asks for this in the text above the description box. Choose "Show only my labels" under Share to give every field its own box there.';
 }
 
-/** A field that the project shows only for some values of another field. Values for a hidden field cannot be saved. */
+/**
+ * A field that the project shows only for some values of another field. Values for a hidden field cannot be saved. Nothing
+ * when the condition is the one of "Fields on tickets" and tickets of this form show the field.
+ */
 function conditionNote(ed, pf) {
   const c = pf.condition;
+  const own = formFieldShows(ed.app.store, pf, ed.key);
+  if (own) return null;
+  if (own === false) {
+    return noteLine('info', 'Tickets of this form show "' + pf.name + '" once you save it: saving adds the form to the ones that "' +
+      c.field + '" shows it for (see "Fields on tickets" in the list of forms).');
+  }
   const lower = c.field.toLowerCase();
   const sets = (target) => !!target && target.kind === 'field' && target.name.toLowerCase() === lower;
   const set = ed.draft.fields.some((f) => sets(f.target)) || ed.draft.presets.fields.some((preset) => sets(preset.target));
