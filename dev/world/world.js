@@ -146,6 +146,7 @@
   W.request = (uuid, payload) => {
     const online = yt.feedbackForms.find((f) => f.uuid === uuid);
     if (!online || online.disabled) return { status: 404 };
+    if (online.useCaptcha && !payload.captchaToken) return { status: 403, message: 'invalid_captcha' };
     const raw = {};
     const fields = {};
     const issue = { raw, fields, project, tags: [], tag(tag) { this.tags.push(tag.name); }, becomesReported: true, id: 'HELP-' + (++number),

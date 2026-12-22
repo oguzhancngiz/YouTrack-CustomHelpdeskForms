@@ -42,6 +42,7 @@ const POLL_MS = 1500;
 const POLL_LIMIT_MS = 30000;
 // Where a YouTrack administrator adds the keys (YouTrack documentation, "reCAPTCHA Settings").
 const CAPTCHA_KEYS = 'Administration > Access Management > Auth Modules > Common Settings > CAPTCHA';
+const DEFAULT_PORT_RE = /:(443|80)$/;
 
 /** An address that people outside the network cannot open: a name without a dot, a local domain, a private IP address. */
 function isInternal(base) {
@@ -55,8 +56,17 @@ function isInternal(base) {
     /^(10|127|169\.254|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(host);
 }
 
-/** A domain the way YouTrack matches it (older values may still carry a protocol). */
-const bare = (origin) => FormCore.cleanDomain(origin) || String(origin).toLowerCase();
+/**
+ * The website that an entry of an online form allows, or '' when it allows none: people can type anything in Online Forms.
+ * YouTrack takes "www.example.com", also with http(s):// and then with a path. It compares letter by letter, so capitals, a
+ * slash without the protocol, the ports 443 and 80 and wildcards match no website (measured 2026-12-22).
+ */
+function allowedDomain(entry) {
+  const text = String(entry).trim();
+  const host = /^https?:\/\//.test(text) ? text.replace(/^https?:\/\//, '').split('/')[0] : text;
+  return FormCore.cleanDomain(host) === host && !DEFAULT_PORT_RE.test(host) ? host : '';
+}
+const bare = (origin) => allowedDomain(origin) || String(origin).trim();
 const hasDomain = (list, domain) => list.some((o) => bare(o) === bare(domain));
 const withDomains = (list, more) => list.concat(more.filter((o) => !hasDomain(list, o)));
 
@@ -102,7 +112,7 @@ export function mountPublish(app, params) {
     // the link that the admin sees now: a setup must not replace another one (runSetup)
     seen: { uuid: form().carrier.uuid, bound: form().carrier.bound },
     // the connected online form that another one replaces
-    former: null,
+    former: app.cache.former[key] || null,
     busy: false,
     settingUp: false,
     picking: false,
@@ -224,7 +234,7 @@ export function mountPublish(app, params) {
     }
     redraw(() => {
       renderHeader();
-      put(area, linkPart(), f.carrier.bound && !isGone() ? optionalParts() : null);
+      put(area, linkPart(), f.carrier.bound && !isGone() ? optionalParts() : pub.notes.captcha || null);
     }, fallbackId);
   }
 
@@ -457,7 +467,6 @@ export function mountPublish(app, params) {
     const info = carrierInfo();
     const reasons = [];
     if (info && info.disabled) reasons.push('The online form is turned off. Turn it on in Online Forms.');
-    if (info && info.useCaptcha) reasons.push('CAPTCHA is on for the online form. Turn it off in Online Forms until the link is ready.');
     const required = info ? requiredOtherBlocks(info) : [];
     if (required.length) {
       const words = fieldWords(required);
@@ -503,7 +512,9 @@ export function mountPublish(app, params) {
   async function keepOtherLink() {
     const unused = [pub.created, pub.turnedOn].filter(Boolean); // made, or turned on, for this setup
     pub.created = null;
+    pub.former = null;
     delete app.cache.created[key];
+    delete app.cache.former[key];
     await loadCarriers(true);
     for (const made of unused) if (made.uuid !== stored().carrier.uuid) await turnOff(made, false);
     const failed = pub.notes.link; // turnOff could not turn it off
@@ -588,7 +599,18 @@ export function mountPublish(app, params) {
       danger: true,
       returnFocus: () => document.getElementById('hf-carrier-create')
     });
-    if (ok) runSetup(createCarrier);
+    if (!ok) return;
+    await loadCarriers(true); // a website may have been allowed elsewhere since
+    if (!pub.destroyed && !pub.carriersError && await keepWebsites()) runSetup(createCarrier);
+  }
+
+  /** Websites that someone allowed in Online Forms go along: on the new link they wait for the admin's "Allow". */
+  async function keepWebsites() {
+    const info = carrierInfo();
+    const more = (info ? info.allowedOrigins : []).map(allowedDomain).filter((o) => o && !hasDomain(form().origins, o));
+    if (!more.length) return true;
+    return act(null, 'link', () => app.api.write('form/save', () => (
+      { key, def: stored().def, origins: withDomains(stored().origins, more).slice(0, LIMITS.origins) })));
   }
 
   async function createCarrier() {
@@ -627,7 +649,7 @@ export function mountPublish(app, params) {
   }
 
   async function connect(carrier, email) {
-    if (form().carrier.bound) pub.former = form().carrier;
+    if (form().carrier.bound) pub.former = app.cache.former[key] = form().carrier;
     const { former } = pub;
     progress('Preparing the new link…');
     // looked at again for every try: YouTrack may have waited for the admin's answer for minutes
@@ -640,11 +662,25 @@ export function mountPublish(app, params) {
     // the online form before this one, and one that this page made and could not connect
     for (const old of [former, pub.created]) if (old && old.uuid !== carrier.uuid) await turnOff(old, old === former);
     if (pub.destroyed) return;
-    progress('Sending a setup ticket…');
-    const sent = await sendSetupTicket({ base: app.base, uuid: carrier.uuid, email, formKey: key, nonce });
-    if (!sent.sent) throw new Error(sent.message);
-    progress('Waiting for YouTrack…');
-    const status = await waitForBinding();
+    // YouTrack refuses a setup ticket without a tick, so CAPTCHA is off for it. A form that had CAPTCHA keeps it on a new link.
+    const hasCaptcha = (x) => (pub.carriers || []).some((info) => info.uuid === x.uuid && info.useCaptcha);
+    const captcha = [carrier, former].some((x) => x && (hasCaptcha(x) || app.cache.captchaOff.has(x.uuid)));
+    if (hasCaptcha(carrier)) {
+      progress('Turning off CAPTCHA for the setup…');
+      await setCaptcha(carrier, false);
+    }
+    let status;
+    try {
+      if (pub.destroyed) return;
+      progress('Sending a setup ticket…');
+      const sent = await sendSetupTicket({ base: app.base, uuid: carrier.uuid, email, formKey: key, nonce });
+      if (!sent.sent) throw new Error(sent.message);
+      progress('Waiting for YouTrack…');
+      status = await waitForBinding();
+    } finally {
+      // also when the setup failed or the admin left: the online form can be in use already
+      if (captcha) await captchaAgain(carrier);
+    }
     if (pub.destroyed) return;
     if (!status) {
       endSetup('timeout');
@@ -655,6 +691,8 @@ export function mountPublish(app, params) {
     await app.api.loadStore();
     pub.created = null;
     delete app.cache.created[key];
+    delete app.cache.former[key];
+    app.cache.captchaOff.delete(carrier.uuid); // it is on again, or the note says that it is off
     if (pub.destroyed) return;
     pub.former = null;
     try {
@@ -684,6 +722,26 @@ export function mountPublish(app, params) {
     announce('The direct link is ready.');
     loadCarriers(true);
     loadCaptcha();
+  }
+
+  async function setCaptcha(carrier, on) {
+    if (!on) app.cache.captchaOff.add(carrier.uuid);
+    await app.api.updateCarrier(carrier.id, { useCaptcha: on });
+    if (on) app.cache.captchaOff.delete(carrier.uuid);
+    const info = (pub.carriers || []).find((x) => x.uuid === carrier.uuid);
+    if (info) info.useCaptcha = on;
+  }
+
+  async function captchaAgain(carrier) {
+    const step = pub.setup.text;
+    if (!pub.destroyed) progress('Turning on CAPTCHA again…');
+    try {
+      await setCaptcha(carrier, true);
+    } catch (e) {
+      pub.open.add('captcha');
+      pub.notes.captcha = notice('warning', h('p', { attrs: { role: 'alert' }, text: 'CAPTCHA was on before the setup. It is off now, because YouTrack did not turn it on again: ' + errorText(e) }));
+    }
+    pub.setup.text = step; // an error of the setup names the step that failed
   }
 
   /**
@@ -775,11 +833,12 @@ export function mountPublish(app, params) {
       if (k !== key && other.carrier.uuid) usedBy.set(other.carrier.uuid, other.def.title || k);
     });
     const picked = await carrierDialog({ carriers: pub.carriers, usedBy, form: form(), returnFocus: () => document.getElementById('hf-carrier-existing') });
-    if (!picked) return;
+    if (!picked || !(await keepWebsites())) return;
     runSetup(async () => {
       if (picked.disabled) {
         progress('Turning on "' + picked.title + '"…');
         await app.api.updateCarrier(picked.id, { disabled: false });
+        picked.disabled = false;
         pub.turnedOn = picked;
       }
       const missing = missingBlocks(picked);
@@ -1040,7 +1099,9 @@ export function mountPublish(app, params) {
   function websitePart() {
     const info = carrierInfo();
     const waiting = waitingDomains();
-    const domains = info ? info.allowedOrigins.map(bare) : [];
+    const entries = info ? Array.from(new Set(info.allowedOrigins.map(bare))) : [];
+    const domains = entries.filter(allowedDomain);
+    const useless = entries.filter((o) => !allowedDomain(o));
     const state = waiting.length ? 'Website not allowed yet' : domains.length > 2 ? domains.length + ' websites' : domains.join(', ');
     return optionalPart('website', 'Show the form on your own website', state, () => {
       if (!info) return pub.carriersError ? null : loader();
@@ -1056,7 +1117,10 @@ export function mountPublish(app, params) {
             button('Remove ' + (waiting.length === 1 ? waiting[0] : 'them'), {
               id: 'hf-origins-drop', small: true, variant: 'text', className: 'hf-btn-text-danger', onClick: (e, b) => dropDomains(b, waiting)
             }))) : null,
-        domains.length ? h('ul', { class: 'hf-chips', attrs: { 'aria-label': 'Allowed websites' } }, domains.map((domain, i) => h('li', { class: 'hf-chip' },
+        useless.length ? notice('warning', h('p', { text: useless.map((o) => '"' + o + '"').join(', ') +
+          (useless.length === 1 ? ' allows no website. Remove it' : ' allow no website. Remove them') +
+          ' and add the domain of your website, for example www.example.com. Each website needs its own entry.' })) : null,
+        entries.length ? h('ul', { class: 'hf-chips', attrs: { 'aria-label': 'Allowed websites' } }, entries.map((domain, i) => h('li', { class: 'hf-chip' },
           h('span', { text: domain }),
           button('Remove', {
             id: 'hf-origin-remove-' + i, small: true, variant: 'text', className: 'hf-btn-text-danger', ariaLabel: 'Remove ' + domain,
@@ -1077,7 +1141,7 @@ export function mountPublish(app, params) {
     });
     const add = button('Allow website', { id: 'hf-origin-add', onClick: (e, b) => {
       const value = ctl.input.value.trim();
-      const domain = FormCore.cleanDomain(value);
+      const domain = FormCore.cleanDomain(value).replace(DEFAULT_PORT_RE, ''); // browsers never name these ports
       const problem = !value ? 'Enter the domain of your website.'
         : !domain ? 'Enter a domain like www.example.com.'
           : hasDomain(domains, domain) ? domain + ' is already allowed.'
@@ -1110,8 +1174,7 @@ export function mountPublish(app, params) {
     const ok = await confirmDialog({
       title: 'Allow ' + names + '?',
       body: [
-        h('p', { text: 'The form on this website can then show the ticket number and YouTrack\'s messages. Allow only websites that you control.' }),
-        h('p', { class: 'hf-warning-text', text: 'YouTrack also adds ' + names + ' to the allowed origins in its Global Settings. It stays there, even when you remove the website here.' })
+        h('p', { text: 'The form on this website can then show the ticket number and YouTrack\'s messages. Allow only websites that you control.' })
       ],
       confirmLabel: 'Allow',
       returnFocus: () => document.getElementById('hf-origin-input')
@@ -1142,8 +1205,9 @@ export function mountPublish(app, params) {
     const info = carrierInfo();
     const ok = await confirmDialog({
       title: 'Remove ' + domain + '?',
-      body: [h('p', { text: 'The form on this website can then no longer show the ticket number or why a request was refused. ' +
-        'The website stays in the allowed origins in YouTrack\'s Global Settings.' })],
+      body: [h('p', { text: allowedDomain(domain)
+        ? 'Take the form off this website first. Its requests still become tickets, but the form can then no longer read YouTrack\'s answer: people are told that we could not confirm their request, and may send it again.'
+        : 'This entry allows no website, so nothing changes for your forms.' })],
       confirmLabel: 'Remove website',
       danger: true,
       returnFocus: () => document.getElementById('hf-origin-input')

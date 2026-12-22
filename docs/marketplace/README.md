@@ -27,7 +27,7 @@ requests in them are made up. The pages of YouTrack are from YouTrack Cloud. The
 pictures have no real project and no real address; it is the same code that YouTrack shows in this place. In the ticket, the
 assignee is hidden, and Online Forms shows only three of the forms of the test project.
 
-The video (3:14, 1920 × 1080, English voice) shows the same steps as the GIF. It is too large for the repository: it is in the
+The video (2:56, 1920 × 1080, American English voice) shows the same steps as the GIF. It is too large for the repository: it is in the
 release package (`5-Video`), with English subtitles (`.srt`). Upload it to YouTube and add the link under Media, after the GIF.
 
 | File | Caption |
@@ -67,11 +67,12 @@ Needs the vendor:
 - [ ] **Vendor profile:** a website and an email address that work, and the declaration whether the vendor is a trader. The listing
   sends questions to that email address.
 - [ ] **License field:** Apache License 2.0, https://github.com/oguzhancngiz/YouTrack-CustomHelpdeskForms/blob/main/LICENSE. Source code: https://github.com/oguzhancngiz/YouTrack-CustomHelpdeskForms, issue tracker: the same address with `/issues`.
-- [ ] **Price:** the listing names none. If the app is free, choose "Free".
-- [ ] **CAPTCHA with your own keys:** turn it on for one form and send a request through the link and through a website. The
-  test instance has no Google reCAPTCHA keys, so this is the one advertised feature that was only tried against a simulation.
+- [ ] **Price:** the app is free: choose "Free". The listing names no price.
+- [ ] **CAPTCHA with your own keys:** turn it on for one form and send a request through the link and through a website. On
+  YouTrack Server it was tried with Google's public test keys: the box shows on the link and on a website, and nothing is accepted
+  without the tick. Sending after the tick was only tried against a simulation.
 - [ ] Upload the ZIP as a hidden app first and install it from Marketplace on a second YouTrack, to check the paths in
   Getting Started. If nobody answers within 3–4 working days, write to marketplace@jetbrains.com.
 
 Keep out of the listing, because it was not measured or is not true: "secure", "GDPR compliant", "accessible to
-everyone", "real time", YouTrack Server (tested on YouTrack Cloud only), and promises about how YouTrack's own page looks.
+everyone", "real time", and promises about how YouTrack's own page looks.

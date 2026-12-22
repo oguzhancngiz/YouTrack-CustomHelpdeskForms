@@ -66,7 +66,7 @@ function optionNotes(carrier, ctx) {
   const notes = [];
   if (ctx.usedBy.has(carrier.uuid)) notes.push(['error', 'Already used by the custom form "' + ctx.usedBy.get(carrier.uuid) + '".']);
   if (carrier.disabled) notes.push(['warning', 'Turned off. The setup turns it on.']);
-  if (carrier.useCaptcha) notes.push(['warning', 'CAPTCHA is on. Turn it off during the setup, or the setup ticket is refused.']);
+  if (carrier.useCaptcha) notes.push(['warning', 'CAPTCHA is on. The setup turns it off for a moment.']);
   const required = requiredOtherBlocks(carrier);
   if (required.length) {
     const words = fieldWords(required);

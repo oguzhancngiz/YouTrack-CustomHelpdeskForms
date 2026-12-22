@@ -52,10 +52,10 @@ No. The result is an ordinary ticket in your helpdesk project, with a summary, a
 Tickets keep arriving. If a field or a value was removed, the answer goes into the description instead, and the list of forms shows which forms need attention.
 
 **How do I put a form on my website?**
-Open **Share > Show the form on your own website**, allow the domain of your website and paste the code into your page. The code contains the form and needs no files from elsewhere. When you allow a domain, YouTrack also adds it to the allowed origins in its Global Settings, and it stays there. Without this step the form still sends requests, but it cannot show the ticket number or say why YouTrack refused a request.
+Open **Share > Show the form on your own website**, allow the domain of your website and paste the code into your page. The code contains the form and needs no files from elsewhere. Without allowing the domain the form still sends requests, but it cannot show the ticket number or say why YouTrack refused a request.
 
 **What happens to my website when I change a form?**
-The direct link shows the new version right away. The code on your website shows the form as it was when you copied it, and its requests are still accepted: the app keeps the last 30 versions. Paste the new code when you want the change there, too. **Advanced > Accept only the latest version** ends the earlier ones.
+The direct link shows the new version right away. The code on your website shows the form as it was when you copied it, and its requests are still accepted: the app keeps the last 30 versions. Paste the new code when you want the change there, too. **Advanced > Accept only the latest version** ends the earlier ones, and so does turning on CAPTCHA.
 
 **How is spam kept out?**
 On your website, the form has a hidden field that only programs fill in, and requests that arrive within the first seconds are refused. For both the link and your website you can turn on CAPTCHA. YouTrack needs Google reCAPTCHA keys for that.
@@ -76,4 +76,4 @@ Yes, with **Export backup** and **Import backup**. The imported form gets its ow
 Turn off the links first: they need the app. Without it, YouTrack still takes requests through the online forms, but nobody checks them, and answers to a form that shows only your labels stay in fields that nobody sees. Getting Started says how to leave cleanly and how to get such answers back. Removing the app deletes its forms, so export a backup if you may need them again.
 
 **Which YouTrack versions are supported?**
-YouTrack 2026.3 or later. The app was tested on YouTrack Cloud.
+YouTrack 2026.3 or later. The app was tested on YouTrack Cloud and YouTrack Server.

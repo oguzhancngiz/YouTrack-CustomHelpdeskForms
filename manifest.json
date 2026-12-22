@@ -3,9 +3,9 @@
   "name": "custom-helpdesk-forms",
   "title": "Custom Helpdesk Forms",
   "description": "Helpdesk forms with your own labels. Decide what a form asks, which answers are required, and where each answer is saved in the ticket: the summary, the description, a custom field or a tag. People fill in the form without a YouTrack account, through a direct link on your YouTrack address or on your own website. Project admins build the forms in Project settings > Channels > Custom forms of a helpdesk project, with a live preview. The app checks every request in YouTrack: without the required answers no ticket is created, and the form says what is missing. Each form uses a YouTrack online form, which the app creates and keeps up to date. If the direct link shows only your labels, the app also adds one custom field for each label, because YouTrack writes the names of custom fields next to the boxes; these fields only carry the answers to the place you chose, and nobody sees them on tickets. The texts that a form adds itself are in the language of your YouTrack on the direct link and of the browser on your website, or always in English, German or Turkish. The app makes no requests to other services; only when you turn on CAPTCHA for a form does its page load Google reCAPTCHA.",
-  "version": "1.6.9",
+  "version": "1.6.11",
   "minYouTrackVersion": "2026.3.0",
-  "changeNotes": "1.6.9: First public release.",
+  "changeNotes": "1.6.11: First public release.",
   "vendor": {
     "name": "Codeo"
   },

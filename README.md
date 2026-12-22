@@ -18,7 +18,7 @@ An online form in YouTrack shows YouTrack's names: "Summary", "Description" and 
 - **Languages.** The texts that a form adds itself, such as error messages, have the language of YouTrack on the link and of the browser on your website. Or choose English, German or Turkish for a form.
 - **An editor with a preview.** Drag fields to move them, undo a removal, see every change at once. Problems are listed with the buttons that solve them. Leaving with unsaved changes asks first, and changes are kept in the browser when the page closes.
 - **Protection against spam.** A hidden field and a minimum time on your website, and CAPTCHA (Google reCAPTCHA, through YouTrack) for the link and the website.
-- **Pause, backup, earlier versions.** Website code of the last 30 versions keeps working until you accept only the latest one.
+- **Pause, backup, earlier versions.** Website code of the last 30 versions keeps working until you accept only the latest one or turn on CAPTCHA.
 - **YouTrack look.** Ring UI colors, light and dark theme, usable with the keyboard.
 
 | The editor in the project settings | The direct link, as people see it |
@@ -35,7 +35,7 @@ YouTrack writes the name of a custom field next to its box and does not let anyo
 
 ## Requirements
 
-- YouTrack 2026.3 or later, tested on YouTrack Cloud.
+- YouTrack 2026.3 or later, tested on YouTrack Cloud and YouTrack Server.
 - A helpdesk project. Building forms needs the **Update Project** permission. To publish a form that shows only your labels you also need **Read Issue Private Fields**.
 
 ## Installation

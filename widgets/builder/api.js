@@ -153,7 +153,8 @@ function normalizeCarrier(raw) {
     confirmationText: String(src.confirmationText || ''),
     disabled: src.disabled === true,
     useCaptcha: src.useCaptcha === true,
-    allowedOrigins: (Array.isArray(src.allowedOrigins) ? src.allowedOrigins : []).filter((o) => typeof o === 'string'),
+    // YouTrack keeps one text; it takes commas, semicolons and line breaks between the websites (measured 2026-12-22)
+    allowedOrigins: String(src.allowedOrigins || '').split(/[,;\n]/).map((o) => o.trim()).filter(Boolean),
     blocks: blocks.map((b) => ({
       id: String((b && b.id) || ''),
       type: String((b && b.$type) || ''),
@@ -506,11 +507,13 @@ export function createApi({ host, project, getStore, setStore }) {
     /**
      * Creates an online form together with its blocks in one request, so YouTrack asks the admin to approve one
      * request instead of one per block. Block types that YouTrack did not create are added one by one.
+     * CAPTCHA is off until the admin turns it on: a YouTrack with reCAPTCHA keys turns it on for every new online form
+     * (measured 2026-12-22), and then it refuses the setup ticket.
      */
     async createCarrier(title, types) {
       const blocks = (types || []).map((type, ordinal) => ({ $type: type, ordinal }));
       const res = await youtrack(feedbackPath(), {
-        method: 'POST', body: { title, blocks }, query: { fields: 'id,uuid,title,blocks(id,$type,ordinal)' }
+        method: 'POST', body: { title, useCaptcha: false, blocks }, query: { fields: 'id,uuid,title,blocks(id,$type,ordinal)' }
       });
       const carrier = normalizeCarrier(res);
       if (!carrier.id || !carrier.uuid) throw new ApiError('YouTrack created the online form but did not return its id.');
@@ -529,8 +532,9 @@ export function createApi({ host, project, getStore, setStore }) {
 
     /** Changes the carrier; returns the patched properties that YouTrack answered with (normalized). */
     async updateCarrier(formId, patch) {
+      const body = patch.allowedOrigins ? Object.assign({}, patch, { allowedOrigins: patch.allowedOrigins.join(',') || null }) : patch;
       const res = await youtrack(feedbackPath() + '/' + encodeURIComponent(formId), {
-        method: 'POST', body: patch, query: { fields: CARRIER_UPDATE_FIELDS }
+        method: 'POST', body, query: { fields: CARRIER_UPDATE_FIELDS }
       });
       const carrier = normalizeCarrier(res);
       const answered = {};

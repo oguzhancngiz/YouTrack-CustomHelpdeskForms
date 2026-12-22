@@ -71,7 +71,7 @@ function hfRunForm(Core, config, mount) {
   var byRef = Object.create(null);
   var files = null;
   var ui = {};
-  var captcha = { host: null, widgetId: null, errorEl: null, blocked: false };
+  var captcha = { host: null, widgetId: null, errorEl: null, blocked: false, refused: 0 };
   var picked = []; // the chosen files, see keepPicked
   var dirty = Object.create(null);
   var summaryItems = Object.create(null);
@@ -809,6 +809,8 @@ function hfRunForm(Core, config, mount) {
   }
 
   function outcome(status, text) {
+    var noCaptcha = status === 403 && /invalid_captcha/.test(text);
+    captcha.refused = noCaptcha ? captcha.refused + 1 : 0;
     if (status >= 200 && status < 300) {
       var data = parseJson(text);
       var id = data && typeof data.idReadable === 'string' ? data.idReadable : '';
@@ -823,6 +825,9 @@ function hfRunForm(Core, config, mount) {
       return parsed ? { ok: false, parsed: parsed } : { ok: false, message: 'server' };
     }
     if (status === 404) return { ok: false, message: 'unavailable' };
+    // Measured 2026-12-22. Code from before CAPTCHA was turned on has no box. With a box, the tick was too old; when a new
+    // tick is refused, too, the keys in YouTrack no longer fit this code, and asking again would never end.
+    if (noCaptcha) return { ok: false, message: !config.captchaSiteKey ? 'unavailable' : captcha.refused > 1 ? 'server' : 'captcha' };
     // The online form no longer takes attachments, but this page (older code) still offers them.
     if (status === 403 && /attachment/i.test(text)) return { ok: false, message: 'filesRefused' };
     if (status === 500 && /recaptcha/i.test(text)) return { ok: false, message: 'captchaSetup' };
@@ -837,6 +842,8 @@ function hfRunForm(Core, config, mount) {
       return;
     }
     resetCaptcha();
+    updateReady(); // the box is empty again
+    if (result.message === 'captcha') setCaptchaError(tx('captcha'));
     if (result.parsed) {
       showServerError(result.parsed);
       return;

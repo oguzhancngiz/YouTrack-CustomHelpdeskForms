@@ -82,16 +82,16 @@
   const carrierStamp = 'DevCarrierStamp000000001';
   const feedbackForms = [
     { id: '120-1', uuid: '3f6c1a52-8d0e-4b7f-9a21-5c4d3e2f1a01', title: 'Support', disabled: false, useCaptcha: false,
-      allowedOrigins: [], stamp: '',
+      allowedOrigins: null, stamp: '',
       blocks: [block('EmailFeedbackBlock', 0), block('SummaryFeedbackBlock', 1), block('DescriptionFeedbackBlock', 2),
         block('CustomFieldFeedbackBlock', 3, 'Priority')] },
     { id: '120-2', uuid: '9b2e4d71-0c3a-4f6e-8d15-7a6b5c4d3e02', title: 'Custom form: Support request', disabled: false,
-      useCaptcha: true, allowedOrigins: ['www.example.com'], stamp: carrierStamp,
+      useCaptcha: true, allowedOrigins: 'www.example.com', stamp: carrierStamp,
       blocks: [block('EmailFeedbackBlock', 0), block('SummaryFeedbackBlock', 1), block('DescriptionFeedbackBlock', 2),
         block('AttachmentsFeedbackBlock', 3)] },
     // No Email and Summary (the builder adds them, two writes) and a required custom field (the setup is refused).
     { id: '120-3', uuid: '5d8a2c64-1e7b-4a90-b3f2-6c5d4e3f2a03', title: 'Sales', disabled: false, useCaptcha: false,
-      allowedOrigins: [], stamp: '',
+      allowedOrigins: null, stamp: '',
       blocks: [block('DescriptionFeedbackBlock', 0), block('CustomFieldFeedbackBlock', 1, 'Priority', true)] }
   ];
 
@@ -526,8 +526,9 @@
       if (method === 'GET') return feedbackForms.map(publicFeedbackForm);
       if (method === 'POST') {
         const next = feedbackForms.reduce((max, f) => Math.max(max, Number(f.id.split('-')[1]) || 0), 0) + 1;
+        // with reCAPTCHA keys, YouTrack turns on CAPTCHA for a new online form unless the request says no (measured 2026-12-22)
         const ff = { id: '120-' + next, uuid: uuid(), title: String(body.title || ''),
-          disabled: false, useCaptcha: false, allowedOrigins: [], stamp: '',
+          disabled: false, useCaptcha: body.useCaptcha === undefined ? flags.captchaKeys : body.useCaptcha === true, allowedOrigins: null, stamp: '',
           blocks: (Array.isArray(body.blocks) ? body.blocks : []).map((b) => block(b.$type, b.ordinal)) };
         feedbackForms.push(ff);
         return { id: ff.id, uuid: ff.uuid, title: ff.title, blocks: ff.blocks.map((b) => ({ id: b.id, $type: b.$type, ordinal: b.ordinal })) };
@@ -542,6 +543,10 @@
         const b = block(body.$type, body.ordinal);
         ff.blocks.push(b);
         return { id: b.id, $type: b.$type };
+      }
+      // one text, separated by commas (YouTrack 2026.3.22418, measured 2026-12-22); a list is refused
+      if (body.allowedOrigins !== undefined && body.allowedOrigins !== null && typeof body.allowedOrigins !== 'string') {
+        throw fail(400, { error: 'Bad Request', error_description: 'Due to a type mismatch, the allowedOrigins property for entity ' + ff.id + ' could not be updated. This property only accepts kotlin.String?-type value.' });
       }
       ['disabled', 'useCaptcha', 'allowedOrigins'].forEach((name) => {
         if (body[name] !== undefined) ff[name] = clone(body[name]);
@@ -636,7 +641,7 @@
     }
     if (ff.useCaptcha && !payload.captchaToken) {
       return flags.captchaKeys
-        ? json(400, { error: 'bad_request', error_description: 'Please confirm that you are not a robot (captcha).' })
+        ? json(403, { error: 'invalid_captcha', error_description: 'reCAPTCHA challenge failed. Please try again.' })
         : new Response('reCAPTCHA is not configured', { status: 500 });
     }
     if (!payload.email) return json(400, { error: 'bad_request', error_description: 'No reporter provided' });

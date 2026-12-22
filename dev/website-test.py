@@ -316,7 +316,7 @@ GOOGLE = """<script>
         add.call(document.head, node);
       } else {
         window.grecaptcha = { render(host, o) { host.textContent = '[box]'; window.tick = () => { window.token = 'TOKEN'; o.callback(); }; return 0; },
-          getResponse: () => window.token || '', reset() {} };
+          getResponse: () => window.token || '', reset() { window.token = ''; } };
         window.hfRecaptchaOnload();
       }
     };
@@ -347,7 +347,21 @@ def captcha(t):
     t.eq('the message goes when the box is there', [t.js("R.querySelector('.hf-summary').hidden"), t.js("R.querySelector('#hf-captcha-error').hidden")], [True, True])
     t.eq('now it asks for the tick', t.send(), 'Confirm that you are not a robot, then send again.')
     t.page.js('tick()')
+    thanks, refused = t.reply, (403, {'error': 'invalid_captcha', 'error_description': 'reCAPTCHA challenge failed. Please try again.'})
+    t.reply = refused
+    ready = "R.querySelector('.hf-actions .hf-button').getAttribute('aria-disabled')"
+    t.eq('the tick was too old: it asks for a new one, also next to the box, and the button waits for it',
+         [t.send(), t.js("R.querySelector('#hf-captcha-error').textContent"), t.js(ready)], ['Confirm that you are not a robot, then send again.'] * 2 + ['true'])
+    t.page.js('tick()')
+    t.eq('a new tick is refused, too: it does not ask for ever', [t.js(ready), t.send()], [None, 'Something went wrong on our side. Try again in a few minutes.'])
+    t.reply = thanks
+    t.page.js('tick()')
     t.eq('and sends', [t.send(), t.got[-1]['captchaToken']], [THANKS, 'TOKEN'])
+    t.visit(t.code())
+    t.type('a@b.co', 'Hi')
+    t.reply = refused
+    t.eq('code from before CAPTCHA was turned on has no box to ask for', t.send(), 'This form is not available right now. Try again later.')
+    t.reply = thanks
 
     t.visit(code, head=GOOGLE.replace('window.loads', "window.second = 'slow'; window.loads", 1))
     t.type('a@b.co')

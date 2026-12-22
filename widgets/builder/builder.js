@@ -50,13 +50,17 @@ function createApp(host, entity) {
     store: FormCore.normalizeStore(null),
     base: defaultBase(),
     // created, creating: online forms that the app made and has not connected yet, by form key (view-publish.js)
-    cache: { fields: null, tags: null, stamps: new Map(), created: {}, creating: {} },
+    // former: the connected online form that a setup is replacing, by form key; captchaOff: the uuids of online forms whose
+    // CAPTCHA a setup turned off. Both outlive the view, so a setup that goes on later knows what to bring back.
+    cache: { fields: null, tags: null, stamps: new Map(), created: {}, creating: {}, former: {}, captchaOff: new Set() },
     current: null
   };
   app.setStore = (raw) => {
     app.store = FormCore.normalizeStore(raw);
     // a form that is made again with the same key has nothing to do with the online form of the deleted one
-    Object.keys(app.cache.created).forEach((key) => { if (!app.store.forms[key]) delete app.cache.created[key]; });
+    [app.cache.created, app.cache.former].forEach((kept) => {
+      Object.keys(kept).forEach((key) => { if (!app.store.forms[key]) delete kept[key]; });
+    });
   };
   app.api = createApi({ host, project: app.project, getStore: () => app.store, setStore: app.setStore });
   // unsaved changes of the editor, in this browser (drafts.js)

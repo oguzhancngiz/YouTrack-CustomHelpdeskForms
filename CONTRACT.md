@@ -14,7 +14,7 @@ summary, description, custom fields and tags, after checking every value on the 
 `form-core.js` is the single source of truth for the form model, validation, summary/description composition, the
 envelope and error tags. Read it first. Never duplicate its rules elsewhere: call it.
 
-## Verified on YouTrack 2026.3 (test instance, 2026-12-17 and 18)
+## Verified on YouTrack 2026.3 (YouTrack Cloud from 2026-12-17, a clean YouTrack Server 2026.3.22418 on 2026-12-22)
 
 - `POST {base}/api/feedbackForms/{carrierUuid}/submit?fields=idReadable` with `multipart/form-data`, part
   `feedbackForm` = JSON `{email, summary, description, fields: [], articleViews: [], captchaToken?}`, parts `files`
@@ -26,7 +26,7 @@ envelope and error tags. Read it first. Never duplicate its rules elsewhere: cal
 - A `workflow.check(false, msg)` in the rule returns `400 {"error":"bad_request","error_description": msg}` to the
   submitter, and nothing is created. Missing summary: `400 invalid_properties`. Missing email: `400 "No reporter
   provided"`. Disabled carrier: `404` for GET and submit. Carrier with CAPTCHA on: `captchaToken` required
-  (reCAPTCHA v2 checkbox; public key in `GET /api/feedbackForms/{uuid}?fields=form(useCaptcha,captchaPublicKey)`);
+  (without a valid one `403 invalid_captcha`; reCAPTCHA v2 checkbox; public key in `GET /api/feedbackForms/{uuid}?fields=form(useCaptcha,captchaPublicKey)`);
   without keys configured, submit returns `500` with a text about reCAPTCHA.
 - Even rejected submissions create a REPORTER account for the email (YouTrack behaviour; CAPTCHA limits abuse).
 - In the rule: `issue.channel.name` and `issue.channel.extensionProperties` work; `channel.id/uuid` do not exist;
@@ -112,10 +112,15 @@ envelope and error tags. Read it first. Never duplicate its rules elsewhere: cal
   GET; mutating requests may show a confirmation prompt unless approved via `youTrackApiAllowedEndpoints`).
 - Admin REST used by the builder (undocumented but used by YouTrack's own UI):
   `GET  admin/projects/{projectId}/plugins/helpDeskSettings/feedbackForms?fields=id,uuid,title,disabled,useCaptcha,allowedOrigins,blocks(id,$type,ordinal,required,projectField(id,field(name)))&$top=-1`
-  `POST admin/projects/{projectId}/plugins/helpDeskSettings/feedbackForms?fields=id,uuid,title` body `{title}` → empty form
+  `POST admin/projects/{projectId}/plugins/helpDeskSettings/feedbackForms?fields=id,uuid,title` body `{title}` → empty form;
+  with reCAPTCHA keys in YouTrack it has CAPTCHA on unless the body says `useCaptcha: false` (measured 2026-12-22)
   `POST .../feedbackForms/{formId}/blocks?fields=id,$type` body `{$type, ordinal}` for `EmailFeedbackBlock`,
   `SummaryFeedbackBlock`, `DescriptionFeedbackBlock`, `AttachmentsFeedbackBlock`
-  `POST .../feedbackForms/{formId}?fields=id,disabled,useCaptcha,allowedOrigins` body `{disabled}` / `{useCaptcha}` / `{allowedOrigins: [..]}`
+  `POST .../feedbackForms/{formId}?fields=id,disabled,useCaptcha,allowedOrigins` body `{disabled}` / `{useCaptcha}` /
+  `{allowedOrigins: 'a.example.com,b.example.com:81'}`: one text, or null; a list is refused (`type mismatch`). Commas, semicolons and
+  line breaks separate websites, a space does not; an entry is compared letter by letter with the host of the page, `http(s)://`
+  before it and then a path after it are fine; capitals, `www.example.com/`, `:443`, `:80` and wildcards match nothing; other ports count; the CORS settings of the Global Settings do not
+  change (measured 2026-12-22 on YouTrack Server 2026.3.22418)
   Documented REST: `admin/projects/{id}/customFields?fields=id,canBeEmpty,field(id,name,fieldType(id)),bundle(values(name,archived))`,
   `tags?fields=id,name,owner(login,name),visibleFor(name),readSharingSettings(permittedGroups(name),permittedUsers(login))&$top=-1`,
   `users/me?fields=email`, `DELETE issues/{id}`.
@@ -314,7 +319,8 @@ the shadow root, not for an attribute, because tools like Turbo put back a copy 
 Submit: builds `values` via `Core.validateSubmission`, `summary` via `composeSummary`, `description` =
 `composeDescription(def, values, null)` + `\n\n` + `encodeEnvelope({v:1,f,r,d:values,t,h})`, email from the email
 field. `cors: true` → `mode: 'cors'`, read the answer: 200 → success (show `successId` when `idReadable`); 400 with
-`parseError` → mark fields from `keys`, show message; 400 `No reporter provided` → the email field; other 400 → `server`; 403 mentioning attachments → `filesRefused` (the file input is emptied and marked); 404 →
+`parseError` → mark fields from `keys`, show message; 400 `No reporter provided` → the email field; other 400 → `server`; 403 `invalid_captcha`
+(no token, or an old one) → `captcha`, from the second in a row on `server` (the keys in YouTrack no longer fit the code), or `unavailable` when the code has no box; 403 mentioning attachments → `filesRefused` (the file input is emptied and marked); 404 →
 `unavailable`; 500 mentioning
 reCAPTCHA → `captchaSetup`; TypeError → `unconfirmed` (do not retry). `cors: false` → `mode: 'no-cors'`, opaque
 answer → `sentUnconfirmed` in a neutral box (class `hf-unconfirmed`), without id and without the form's own

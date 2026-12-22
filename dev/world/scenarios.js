@@ -40,6 +40,21 @@
     await tab.publish();
     return tab;
   };
+  /** The Share page of a form in a new window, with the code for a website. */
+  const sharing = async (key) => {
+    const tab = await W.open();
+    await tab.click(`hf-form-${key}_share`);
+    tab.$('#hf-part-website summary').click();
+    await W.until(() => tab.el('hf-copy'));
+    return tab;
+  };
+  /** Whether the copied code reads YouTrack's answer. */
+  const cors = async (tab) => {
+    let code = '';
+    Object.defineProperty(tab.win.navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => { code = text; } } });
+    await tab.click('hf-copy');
+    return code ? /"cors":true/.test(code) : 'nothing copied';
+  };
   const chooseBackup = (tab, forms) => {
     const list = new tab.win.DataTransfer();
     list.items.add(new tab.win.File([JSON.stringify({ app: 'custom-helpdesk-forms', v: 1, forms })], 'backup.json', { type: 'application/json' }));
@@ -390,9 +405,121 @@
         await tab.click('Allow');
       };
       await allow('a.example.com');
-      form.allowedOrigins.push('shop.example.com');
+      form.allowedOrigins += ', shop.example.com'; // as an admin types it in Online Forms
       await allow('b.example.com');
-      return [form.allowedOrigins, ['a.example.com', 'shop.example.com', 'b.example.com']];
+      return [form.allowedOrigins, 'a.example.com,shop.example.com,b.example.com'];
+    },
+
+    async 'entries that allow no website'() {
+      await published('Contact');
+      const [form] = yt.feedbackForms;
+      form.allowedOrigins = '*.example.com; WWW.Shop.com, https://ok.example.com/help'; // as an admin types it in Online Forms
+      const tab = await sharing('contact');
+      const chips = () => tab.$$('.hf-chip span').map((el) => el.textContent);
+      const seen = [chips(), tab.$('#hf-part-website .hf-notice').textContent.split(' allow')[0], await cors(tab)];
+      tab.type('hf-origin-input', 'https://www.shop.com:443/contact');
+      await tab.click('hf-origin-add');
+      await tab.click('Allow');
+      const allowed = form.allowedOrigins;
+      for (const domain of ['ok.example.com', 'www.shop.com']) {
+        tab.$(`[aria-label="Remove ${domain}"]`).click();
+        await W.settle();
+        await tab.click('Remove website');
+      }
+      return [[...seen, allowed, chips(), await cors(tab)],
+        [['*.example.com', 'WWW.Shop.com', 'ok.example.com'], '"*.example.com", "WWW.Shop.com"', true,
+          '*.example.com,WWW.Shop.com,https://ok.example.com/help,www.shop.com', ['*.example.com', 'WWW.Shop.com'], false]];
+    },
+
+    async 'websites go along to another link'() {
+      await published('Contact');
+      yt.feedbackForms[0].allowedOrigins = 'http://shop.example.com, *.example.com';
+      const tab = await sharing('contact');
+      const before = await cors(tab);
+      tab.$('#hf-part-advanced summary').click();
+      await W.settle();
+      await tab.click('hf-carrier-create');
+      await tab.click('Create another link');
+      await W.until(() => tab.el('hf-origins-apply') && tab.el('hf-copy'));
+      const waiting = [W.form('contact').origins, tab.el('hf-origins-apply').textContent, await cors(tab)];
+      await tab.click('hf-origins-apply');
+      await tab.click('Allow');
+      return [[before, ...waiting, yt.feedbackForms[1].allowedOrigins, await cors(tab)],
+        [true, ['shop.example.com'], 'Allow shop.example.com', false, 'shop.example.com', true]];
+    },
+
+    async 'a YouTrack with CAPTCHA keys'() {
+      const captcha = () => yt.feedbackForms.map((f) => (f.disabled ? 'off' : f.useCaptcha ? 'CAPTCHA' : 'open'));
+      const first = await published('Contact');
+      const seen = [W.form('contact').carrier.bound, captcha()];
+      yt.feedbackForms[0].useCaptcha = true;
+      const tab = await sharing('contact');
+      tab.$('#hf-part-advanced summary').click();
+      await W.settle();
+      await tab.click('hf-carrier-create');
+      await tab.click('Create another link');
+      await W.until(() => /The link is ready/.test(tab.text('#hf-part-link')));
+      seen.push(captcha(), W.form('contact').carrier.uuid === yt.feedbackForms[1].uuid);
+      // an online form of the project that has CAPTCHA, as YouTrack makes it
+      yt.youtrack('admin/projects/0-4/plugins/helpDeskSettings/feedbackForms', 'POST', { title: 'Spare', blocks: ['Email', 'Summary', 'Description'].map((name, ordinal) => ({ $type: name + 'FeedbackBlock', ordinal })) });
+      seen.push(captcha());
+      await first.click('All forms');
+      await first.newForm('Order');
+      await first.click('hf-publish-top');
+      await first.click('hf-carrier-existing');
+      Array.from(first.dialog().querySelectorAll('input[type=radio]')).find((el) => !el.disabled && /Spare[^]*CAPTCHA is on. The setup/.test(el.closest('li, label, div').textContent)).click();
+      let writes = 0;
+      W.beforePost = (path, body) => (body && body.useCaptcha ? (writes += 1, Promise.reject(new Error('The POST request to "x" was declined by user'))) : null);
+      first.dialog().querySelector('.hf-dialog-actions button').click();
+      await W.until(() => /The link is ready/.test(first.text('#hf-part-link')));
+      return [[...seen, writes, W.form('order').carrier.bound, captcha(), /CAPTCHA was on before the setup. It is off now/.test(first.text('#hf-part-captcha'))],
+        [true, ['open'], ['off', 'CAPTCHA'], true, ['off', 'CAPTCHA', 'CAPTCHA'], 1, true, ['off', 'CAPTCHA', 'open'], true]];
+    },
+
+    async 'CAPTCHA comes back after a setup that did not work'() {
+      yt.youtrack('admin/projects/0-4/plugins/helpDeskSettings/feedbackForms', 'POST', { title: 'Spare', blocks: ['Email', 'Summary', 'Description'].map((name, ordinal) => ({ $type: name + 'FeedbackBlock', ordinal })) });
+      const [spare] = yt.feedbackForms;
+      spare.disabled = true;
+      const tab = await W.open();
+      await tab.newForm('Contact');
+      await tab.click('hf-publish-top');
+      await tab.click('hf-carrier-existing');
+      tab.dialog().querySelector('input[type=radio]').click();
+      const { submitFetch } = W;
+      W.submitFetch = async () => ({ type: 'opaque', ok: false, status: 0 }); // the setup ticket does not arrive
+      W.beforePost = (path, body) => (body && body.useCaptcha ? Promise.reject(new Error('The POST request to "x" was declined by user')) : null);
+      tab.dialog().querySelector('.hf-dialog-actions button').click();
+      await W.until(() => /did not confirm the setup within/.test(tab.text('#hf-part-link')));
+      const failed = [spare.useCaptcha, /It is off now, because/.test(tab.doc.body.textContent), /turned off\. Turn it on/.test(tab.text('#hf-part-link'))];
+      W.beforePost = null;
+      W.submitFetch = async () => { throw new TypeError('Failed to fetch'); };
+      await tab.click('hf-carrier-retry');
+      const broken = [spare.useCaptcha, /Sending a setup ticket failed/.test(tab.text('#hf-part-link'))];
+      W.submitFetch = submitFetch;
+      await tab.click('hf-carrier-retry');
+      return [[...failed, ...broken, W.form('contact').carrier.bound, spare.useCaptcha], [false, true, false, true, true, true, true]];
+    },
+
+    async 'CAPTCHA goes along to another link, also when the admin leaves meanwhile'() {
+      await published('Contact');
+      yt.feedbackForms[0].useCaptcha = true;
+      const tab = await sharing('contact');
+      tab.$('#hf-part-advanced summary').click();
+      await W.settle();
+      await tab.click('hf-carrier-create');
+      const q = question((path, body) => body.disabled === true);
+      tab.press('Create another link');
+      await W.until(() => q.asked);
+      tab.press('All forms');
+      await W.until(tab.dialog);
+      tab.press('Leave');
+      await W.until(() => tab.el('hf-form-contact_publish'));
+      q.answer();
+      await W.settle();
+      const left = [W.form('contact').carrier.bound, yt.feedbackForms[1].useCaptcha];
+      await tab.click('hf-form-contact_publish');
+      await tab.click('hf-carrier-retry');
+      return [[...left, online(), W.form('contact').carrier.bound, yt.feedbackForms[1].useCaptcha], [false, false, ['off', 'on (the link)'], true, true]];
     },
 
     async 'a backup has what is stored now'() {

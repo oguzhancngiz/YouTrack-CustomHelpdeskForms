@@ -1,6 +1,6 @@
 # Custom Helpdesk Forms – özellik listesi
 
-Sürüm 1.6.9. Girdi türleri, eşleşmeler ve sınırlar koddan alındı (`form-core.js`). Uygulamanın arayüzü İngilizcedir; düğme ve menü adları bu yüzden İngilizce yazıldı.
+Sürüm 1.6.11. Girdi türleri, eşleşmeler ve sınırlar koddan alındı (`form-core.js`). Uygulamanın arayüzü İngilizcedir; düğme ve menü adları bu yüzden İngilizce yazıldı.
 
 ## Form alanları (13 girdi türü)
 
@@ -60,9 +60,9 @@ Her alanda:
 
 ## Veri kaybına karşı
 
-- Talep ya her yanıtıyla kaydedilir ya da nedenini söyleyen bir mesajla geri çevrilir.
+- Talep ya her yanıtıyla kaydedilir ya da nedenini söyleyen bir mesajla geri çevrilir. Tek istisna: alan adına izin vermediğiniz bir web sitesinde form, YouTrack'in yanıtını okuyamaz; ziyaretçiye yalnız talebin gönderildiğini ve ulaştığının doğrulanamadığını söyler.
 - Bir yanıtın yeri artık yoksa (alan silinmiş, değer kaldırılmış) yanıt kaydın açıklamasına yazılır.
-- Web sitenizdeki eski kod, form değiştikten sonra da çalışır (son 30 görünüm saklanır).
+- Web sitenizdeki eski kod, form değiştikten sonra da çalışır (son 30 görünüm saklanır). CAPTCHA'yı açarsanız kodu yeniden kopyalayıp yapıştırmanız gerekir.
 
 ## Sınırlar
 
@@ -78,5 +78,5 @@ Her alanda:
 
 ## Gerekenler
 
-- YouTrack 2026.3 veya sonrası ve bir helpdesk projesi. YouTrack Cloud'da denendi.
+- YouTrack 2026.3 veya sonrası ve bir helpdesk projesi. YouTrack Cloud ve YouTrack Server'da denendi.
 - **Update Project** izni. Yalnız kendi etiketlerinizi gösteren bir form yayınlamak için ayrıca **Read Issue Private Fields** izni.
